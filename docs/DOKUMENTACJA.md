@@ -279,8 +279,12 @@ Sekrety repozytorium (Settings → Secrets and variables → Actions → New rep
 | `FTP_SERVER` | `s123.seohost.pl` (host z panelu, zakładka FTP) |
 | `FTP_USERNAME` | login konta FTP |
 | `FTP_PASSWORD` | hasło konta FTP |
-| `FTP_DIR` | `/domains/twojadomena.pl/public_html` (katalog strony; najlepiej osobna domena lub subdomena) |
+| `FTP_DIR` | `domains/twojadomena.pl/public_html`: katalog strony **względem katalogu startowego FTP, bez `/` na początku** (konto FTP na seohost jest zamknięte w katalogu domowym, więc `/home/...` nie zadziała) |
 | `TRAVELPAYOUTS_TOKEN` | opcjonalnie, włącza Wizz Air i LOT |
+
+Zmienna repozytorium `SITE_URL` (zakładka Variables, domyślnie `https://lot-hunter.xyz`): po wysyłce automat
+pobiera z niej `data/lot-hunter.json` i kończy się błędem, jeśli strona nie pokazuje nowych danych
+(np. przy złym `FTP_DIR`).
 
 Lokalnie wersję statyczną buduje się tak:
 

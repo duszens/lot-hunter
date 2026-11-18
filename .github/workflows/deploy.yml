@@ -4,10 +4,15 @@
 #   FTP_SERVER    host FTP, np. s123.seohost.pl
 #   FTP_USERNAME  login FTP
 #   FTP_PASSWORD  hasło FTP
-#   FTP_DIR       katalog strony na serwerze, np. /domains/twojadomena.pl/public_html
+#   FTP_DIR       katalog strony WZGLĘDEM katalogu startowego FTP, bez "/" na początku,
+#                 np. domains/twojadomena.pl/public_html (seohost/DirectAdmin)
 # Opcjonalnie:
 #   TRAVELPAYOUTS_TOKEN  token Aviasales Data API (Wizz Air, LOT)
 name: Skan i publikacja
+
+env:
+  # adres strony — po wysyłce sprawdzamy, czy na żywo są nowe dane
+  SITE_URL: ${{ vars.SITE_URL || 'https://lot-hunter.xyz' }}
 
 on:
   schedule:
@@ -77,9 +82,22 @@ jobs:
           set ssl:verify-certificate no
           set net:max-retries 3
           set net:timeout 30
-          mkdir -p -f "$FTP_DIR"
+          set cmd:fail-exit yes
+          # bez mkdir: zła ścieżka ma przerwać wysyłkę, a nie założyć nowy katalog
           cd "$FTP_DIR"
           mirror -R --verbose=1 --parallel=4 --exclude-glob index.html web/dist .
           put web/dist/index.html -o index.html
           bye
           EOF
+
+      - name: Sprawdź stronę na żywo
+        run: |
+          want=$(node -p "require('./web/dist/data/lot-hunter.json').generatedAt")
+          for i in 1 2 3 4 5; do
+            got=$(curl -fsS -A "Mozilla/5.0 (lot-hunter deploy check)" "$SITE_URL/data/lot-hunter.json?v=$GITHUB_RUN_ID" \
+              | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s).generatedAt)}catch{console.log('-')}})" || echo "-")
+            [ "$got" = "$want" ] && { echo "✔ $SITE_URL ma dane z $want"; exit 0; }
+            echo "próba $i: na stronie '$got', oczekiwane '$want'"; sleep 10
+          done
+          echo "::error::Pliki wysłane, ale $SITE_URL nie pokazuje nowych danych. Sprawdź sekret FTP_DIR (katalog domeny, np. domains/twojadomena.pl/public_html)."
+          exit 1
