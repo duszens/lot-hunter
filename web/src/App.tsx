@@ -1,0 +1,407 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { STATIC, fetchDeals, fetchMeta, fetchScan, startScan, type Deal, type Filters as F, type Meta } from './lib/api';
+import { ago, monthLabel, num } from './lib/format';
+import { Filters, Segmented } from './components/Filters';
+import { DealRow, dealDomId } from './components/DealRow';
+import { Radar } from './components/Radar';
+
+const DEFAULTS: F = {
+  origins: ['KTW', 'KRK'],
+  tripType: 'return',
+  minNights: 2,
+  maxNights: 7,
+  month: '',
+  countries: [],
+  maxPrice: null,
+  weekendOnly: false,
+  mixAirports: true,
+  minDiscount: 25,
+  sort: 'score',
+};
+
+function readUrl(): F {
+  const p = new URLSearchParams(location.search);
+  const n = (k: string, d: number) => (p.has(k) && Number.isFinite(Number(p.get(k))) ? Number(p.get(k)) : d);
+  return {
+    origins: p.get('z')?.split(',').filter(Boolean) ?? DEFAULTS.origins,
+    tripType: p.get('typ') === 'oneway' ? 'oneway' : 'return',
+    minNights: n('od', DEFAULTS.minNights),
+    maxNights: n('do', DEFAULTS.maxNights),
+    month: p.get('m') ?? '',
+    countries: p.get('kraj')?.split(',').filter(Boolean) ?? [],
+    maxPrice: p.has('max') ? n('max', 0) || null : null,
+    weekendOnly: p.get('weekend') === '1',
+    mixAirports: p.get('mix') !== '0',
+    minDiscount: n('rabat', DEFAULTS.minDiscount),
+    sort: (['score', 'price', 'date', 'discount'] as const).find((s) => s === p.get('sort')) ?? 'score',
+  };
+}
+
+function writeUrl(f: F) {
+  const p = new URLSearchParams();
+  if (f.origins.join() !== DEFAULTS.origins.join()) p.set('z', f.origins.join(','));
+  if (f.tripType !== 'return') p.set('typ', f.tripType);
+  if (f.minNights !== DEFAULTS.minNights) p.set('od', String(f.minNights));
+  if (f.maxNights !== DEFAULTS.maxNights) p.set('do', String(f.maxNights));
+  if (f.month) p.set('m', f.month);
+  if (f.countries.length) p.set('kraj', f.countries.join(','));
+  if (f.maxPrice) p.set('max', String(f.maxPrice));
+  if (f.weekendOnly) p.set('weekend', '1');
+  if (!f.mixAirports) p.set('mix', '0');
+  if (f.minDiscount !== DEFAULTS.minDiscount) p.set('rabat', String(f.minDiscount));
+  if (f.sort !== 'score') p.set('sort', f.sort);
+  const qs = p.toString();
+  history.replaceState(null, '', qs ? `?${qs}` : location.pathname);
+}
+
+const plural = (n: number, one: string, few: string, many: string) => {
+  if (n === 1) return one;
+  const l = n % 10;
+  const t = n % 100;
+  return l >= 2 && l <= 4 && (t < 12 || t > 14) ? few : many;
+};
+
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export default function App() {
+  const [meta, setMeta] = useState<Meta | null>(null);
+  const [filters, setFilters] = useState<F>(readUrl);
+  const [deals, setDeals] = useState<Deal[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [candidates, setCandidates] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [hoverCode, setHoverCode] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [animate, setAnimate] = useState(() => !reduceMotion());
+
+  const loadMeta = useCallback(
+    () =>
+      fetchMeta()
+        .then((m) => {
+          setMeta(m);
+          setScanning(m.scan.running);
+        })
+        .catch((e: Error) => setError(e.message)),
+    [],
+  );
+
+  useEffect(() => {
+    loadMeta();
+  }, [loadMeta]);
+
+  useEffect(() => {
+    writeUrl(filters);
+    const ac = new AbortController();
+    setLoading(true);
+    fetchDeals(filters, ac.signal)
+      .then((r) => {
+        setDeals(r.deals);
+        setCandidates(r.candidates);
+        setError(null);
+        setLoaded(true);
+      })
+      .catch((e: Error) => {
+        if (e.name !== 'AbortError') setError(e.message);
+      })
+      .finally(() => {
+        if (!ac.signal.aborted) setLoading(false);
+      });
+    return () => ac.abort();
+  }, [filters, reloadKey]);
+
+  // animacja radaru tylko przy pierwszym pokazaniu
+  useEffect(() => {
+    if (!loaded || !animate) return;
+    const t = setTimeout(() => setAnimate(false), 2800);
+    return () => clearTimeout(t);
+  }, [loaded, animate]);
+
+  useEffect(() => {
+    if (!scanning) return;
+    const t = setInterval(async () => {
+      const { scan } = await fetchScan().catch(() => ({ scan: null }));
+      if (!scan) return;
+      setProgress(scan.total ? scan.done / scan.total : 0);
+      if (!scan.running) {
+        setScanning(false);
+        setProgress(0);
+        await loadMeta();
+        setReloadKey((k) => k + 1);
+      }
+    }, 1500);
+    return () => clearInterval(t);
+  }, [scanning, loadMeta]);
+
+  const refresh = async () => {
+    try {
+      await startScan();
+    } catch {
+      // skan już trwa — śledzimy postęp
+    }
+    setScanning(true);
+  };
+
+  const selected = useMemo(() => deals.find((d) => d.id === openId) ?? null, [deals, openId]);
+
+  const pickDest = (code: string) => {
+    const best = deals.filter((d) => d.destination.code === code).sort((a, b) => b.score - a.score)[0];
+    if (!best) return;
+    setOpenId(best.id);
+    requestAnimationFrame(() =>
+      document
+        .getElementById(dealDomId(best.id))
+        ?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' }),
+    );
+  };
+
+  const originMode = filters.origins.length > 1 ? 'both' : filters.origins[0];
+  const noData = meta && meta.fareCount === 0;
+  const destWithDeals = new Set(deals.map((d) => d.destination.code)).size;
+
+  return (
+    <div className="min-h-dvh">
+      <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur">
+        <div className="flex h-14 items-center gap-4 px-4 sm:px-5">
+          <a href={import.meta.env.BASE_URL} className="flex shrink-0 items-center gap-2.5 text-ink" aria-label="Lot Hunter, strona główna">
+            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-7" />
+            <span className="hidden text-[19px] font-extrabold tracking-tight sm:inline">Lot Hunter</span>
+          </a>
+
+          <Segmented
+            label="Lotnisko wylotu"
+            value={originMode}
+            onChange={(v) => setFilters({ ...filters, origins: v === 'both' ? ['KTW', 'KRK'] : [v] })}
+            options={[
+              { value: 'both', label: <><span className="sm:hidden">Oba</span><span className="hidden sm:inline">KTW + KRK</span></> },
+              { value: 'KTW', label: <><span className="sm:hidden">KTW</span><span className="hidden sm:inline">Katowice</span></> },
+              { value: 'KRK', label: <><span className="sm:hidden">KRK</span><span className="hidden sm:inline">Kraków</span></> },
+            ]}
+          />
+
+          <div className="ml-auto flex items-center gap-3">
+            <p className="hidden text-right text-[13px] leading-tight text-muted md:block" aria-live="polite">
+              {scanning ? (
+                <span className="text-cyan">Sprawdzam ceny {progress > 0 && `${Math.round(progress * 100)}%`}</span>
+              ) : meta?.lastScan ? (
+                <>
+                  Ceny sprawdzone {ago(meta.lastScan.finishedAt)}
+                  <br />
+                  {num(meta.lastScan.fares)} lotów
+                </>
+              ) : null}
+            </p>
+            {!STATIC && <button
+              type="button"
+              onClick={refresh}
+              disabled={scanning}
+              aria-label={scanning ? 'Sprawdzam ceny' : 'Sprawdź ceny teraz'}
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-line-2 px-3 text-[15px] font-semibold text-ink hover:border-cyan disabled:opacity-60"
+            >
+              <RefreshCw size={15} className={scanning ? 'animate-spin text-cyan' : ''} aria-hidden="true" />
+              <span className="hidden sm:inline">{scanning ? 'Sprawdzam' : 'Sprawdź ceny'}</span>
+            </button>}
+          </div>
+        </div>
+        {scanning && (
+          <div
+            className="h-0.5 w-full bg-line"
+            role="progressbar"
+            aria-valuenow={Math.round(progress * 100)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Postęp sprawdzania cen"
+          >
+            <div className="h-full bg-cyan transition-[width] duration-700" style={{ width: `${Math.max(progress, 0.03) * 100}%` }} />
+          </div>
+        )}
+      </header>
+
+      <main className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(31rem,37rem)]">
+        {/* Radar */}
+        <section
+          aria-labelledby="radar-title"
+          className="flex flex-col px-4 pb-6 pt-5 sm:px-6 lg:sticky lg:top-14 lg:h-[calc(100dvh-3.5rem)] lg:pb-5"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+            <h1 id="radar-title" className="text-[26px] font-extrabold leading-tight tracking-tight text-ink">
+              Gdzie polecieć taniej niż zwykle
+            </h1>
+            {meta && meta.destinations.length > 0 && (
+              <p className="text-[15px] text-muted">
+                <span className="font-semibold text-cyan">{destWithDeals}</span> z {meta.destinations.length}{' '}
+                kierunków ma teraz okazje
+              </p>
+            )}
+          </div>
+
+          <div className="relative mx-auto mt-3 flex min-h-0 w-full flex-1 items-center justify-center">
+            <div className="aspect-square w-full max-w-[min(100%,calc(100dvh-11rem))]">
+              {meta && loaded ? (
+                <Radar
+                  origins={meta.origins}
+                  destinations={meta.destinations}
+                  deals={deals}
+                  selected={selected}
+                  hoverCode={hoverCode}
+                  onHover={setHoverCode}
+                  onPick={pickDest}
+                  animate={animate}
+                />
+              ) : (
+                <div className="size-full animate-pulse rounded-full bg-panel" />
+              )}
+            </div>
+          </div>
+
+          <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-muted" aria-label="Legenda radaru">
+            <li className="flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full bg-cyan" aria-hidden="true" /> okazja, większy punkt to większy rabat
+            </li>
+            <li className="flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full border border-muted" aria-hidden="true" /> kierunek bez okazji
+            </li>
+            <li className="flex items-center gap-1.5">
+              <span className="h-[3px] w-4 rounded bg-magenta" aria-hidden="true" /> wybrana trasa
+            </li>
+          </ul>
+        </section>
+
+        {/* Lista */}
+        <section aria-labelledby="list-title" className="border-t border-line bg-panel lg:border-l lg:border-t-0">
+          <div className="z-20 border-b border-line bg-panel px-4 py-4 sm:px-5 lg:sticky lg:top-14">
+            <Filters meta={meta} value={filters} onChange={setFilters} />
+          </div>
+
+          <div className="flex items-baseline justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+            <h2 id="list-title" className="text-[17px] font-bold text-ink" aria-live="polite">
+              {loading && !deals.length
+                ? 'Szukam okazji'
+                : `${deals.length} ${plural(deals.length, 'okazja', 'okazje', 'okazji')}`}
+              {filters.month && <span className="font-normal text-muted"> w {monthLabel(filters.month)}</span>}
+              {!loading && candidates > 0 && (
+                <span className="ml-2 text-[13px] font-normal text-muted">z {num(candidates)} terminów</span>
+              )}
+            </h2>
+            <label className="flex items-center gap-2 text-[13px] text-muted">
+              <span className="sr-only">Sortuj</span>
+              <select
+                value={filters.sort}
+                onChange={(e) => setFilters({ ...filters, sort: e.target.value as F['sort'] })}
+                className="h-8 rounded-lg border border-line bg-panel-2 px-2 text-[14px] font-semibold text-ink"
+              >
+                <option value="score">najlepsze okazje</option>
+                <option value="price">najniższa cena</option>
+                <option value="discount">największy rabat</option>
+                <option value="date">najbliższy termin</option>
+              </select>
+            </label>
+          </div>
+
+          {error && (
+            <div className="m-4 rounded-lg border border-amber/40 bg-amber/10 p-4 text-[15px] text-ink sm:m-5" role="alert">
+              <p className="font-semibold">Nie udało się pobrać okazji.</p>
+              <p className="mt-1 text-ink-2">
+                {error}.{' '}
+                {STATIC ? (
+                  'Odśwież stronę za chwilę.'
+                ) : (
+                  <>
+                    Sprawdź, czy serwer działa (<code className="font-mono text-[13px]">npm run dev</code>), i odśwież
+                    stronę.
+                  </>
+                )}
+              </p>
+            </div>
+          )}
+
+          {noData && !scanning && (
+            <div className="p-5">
+              <p className="text-lg font-semibold text-ink">Baza cen jest pusta.</p>
+              {STATIC ? (
+                <p className="mt-1 text-ink-2">Ceny pojawią się po najbliższym automatycznym sprawdzeniu.</p>
+              ) : (
+                <>
+                  <p className="mt-1 text-ink-2">Pierwsze sprawdzenie wszystkich tras trwa około 15 sekund.</p>
+                  <button type="button" onClick={refresh} className="mt-4 rounded-lg bg-cyan px-4 py-2 font-bold text-bg">
+                    Sprawdź ceny teraz
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {!loading && !error && !noData && deals.length === 0 && (
+            <div className="p-5">
+              <p className="text-lg font-semibold text-ink">Brak okazji przy tych filtrach.</p>
+              <p className="mt-1 text-ink-2">Spróbuj innego miesiąca, dłuższego pobytu albo niższego progu rabatu w „Więcej”.</p>
+              <button
+                type="button"
+                onClick={() => setFilters(DEFAULTS)}
+                className="mt-4 rounded-lg border border-cyan px-4 py-2 font-bold text-cyan"
+              >
+                Wyczyść filtry
+              </button>
+            </div>
+          )}
+
+          {loading && !deals.length && (
+            <ul aria-hidden="true">
+              {Array.from({ length: 6 }, (_, i) => (
+                <li key={i} className="mx-5 my-4 h-16 animate-pulse rounded-lg bg-panel-2" />
+              ))}
+            </ul>
+          )}
+
+          {deals.length > 0 && (
+            <ul className={`transition-opacity ${loading ? 'opacity-50' : ''}`}>
+              {deals.map((d) => (
+                <DealRow
+                  key={d.id}
+                  deal={d}
+                  open={openId === d.id}
+                  highlighted={hoverCode === d.destination.code}
+                  onToggle={() => setOpenId(openId === d.id ? null : d.id)}
+                  onHover={setHoverCode}
+                />
+              ))}
+            </ul>
+          )}
+
+          <footer className="space-y-3 px-4 py-8 text-[13px] leading-relaxed text-muted sm:px-5">
+            <p>
+              <span className="font-semibold text-ink-2">Jak liczymy okazje.</span> Dla każdej trasy wyznaczamy typową cenę
+              z kalendarza na najbliższe miesiące i historii zmian. Pokazujemy terminy tańsze od niej co najmniej o
+              ustawiony próg.
+            </p>
+            <p>
+              <span className="font-semibold text-ink-2">Źródła.</span>{' '}
+              {(meta?.providers ?? []).map((p, i) => (
+                <span key={p.id}>
+                  {i > 0 && '; '}
+                  {p.label}
+                  {!p.enabled
+                    ? ' (wyłączone, brak tokenu)'
+                    : p.status && !p.status.ok
+                      ? ` (błąd: ${p.status.error})`
+                      : p.status
+                        ? ` (${p.status.routes} kierunków)`
+                        : ''}
+                </span>
+              ))}
+              . Ceny za osobę w jedną stronę, bez bagażu rejestrowanego.
+            </p>
+            <p>
+              <span className="font-semibold text-ink-2">Hotele.</span> Każda okazja ma terminy noclegu dopasowane do lotów.
+              Porównanie cen hoteli pojawi się w kolejnej wersji.
+            </p>
+          </footer>
+        </section>
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,138 @@
+@import 'tailwindcss';
+
+/*
+ * Motyw: nocny kokpit. Kolory jak na wyświetlaczu nawigacyjnym:
+ * cyjan = punkty trasy i elementy klikalne, purpura = aktywna (wybrana) trasa,
+ * zieleń = rabat, bursztyn = zmiana ceny. Tło to granatowo-grafitowy panel, nie czerń.
+ */
+:root {
+  --bg: #0e151c;
+  --panel: #131d26;
+  --panel-2: #1a2631;
+  --panel-3: #223140;
+  --line: #24323f;
+  --line-2: #314454;
+  --ink: #e4ecf1;
+  --ink-2: #a9b8c4;
+  --muted: #7d8f9d;
+  --cyan: #5ad2e6;
+  --cyan-dim: #2b6573;
+  --magenta: #f25cd0;
+  --green: #63db95;
+  --amber: #f5b547;
+  --bar: #2f4555;
+  --bar-hover: #6f8798;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: 'Sofia Sans Semi Condensed Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Azeret Mono Variable', ui-monospace, monospace;
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-panel-3: var(--panel-3);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-cyan: var(--cyan);
+  --color-cyan-dim: var(--cyan-dim);
+  --color-magenta: var(--magenta);
+  --color-green: var(--green);
+  --color-amber: var(--amber);
+}
+
+html {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16.5px;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background: var(--bg);
+  min-height: 100dvh;
+}
+
+::selection {
+  background: var(--magenta);
+  color: var(--bg);
+}
+
+:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+select {
+  background-color: var(--panel-2);
+  color: var(--ink);
+}
+option {
+  background: var(--panel);
+}
+
+/* Radar: jedno przejście wskazówki po wczytaniu, punkty pojawiają się, gdy wskazówka je mija */
+@keyframes sweep {
+  from {
+    transform: rotate(0deg);
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  to {
+    transform: rotate(360deg);
+    opacity: 0;
+  }
+}
+@keyframes blip {
+  from {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.radar-sweep {
+  transform-origin: 0 0;
+  animation: sweep 2.2s cubic-bezier(0.45, 0.05, 0.4, 1) forwards;
+}
+.radar-blip {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blip 0.45s ease-out both;
+  animation-delay: var(--d, 0s);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .radar-sweep {
+    display: none;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}

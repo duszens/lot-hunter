@@ -1,0 +1,325 @@
+# Lot Hunter — dokumentacja
+
+Stan na: 18 listopada 2026 r. (wersja 0.1.0)
+
+## 1. Podsumowanie
+
+Lot Hunter to wyszukiwarka **okazyjnych lotów z Katowic-Pyrzowic (KTW) i Krakowa-Balic (KRK)**.
+Działa na darmowych źródłach danych. Pokazuje tylko loty wyraźnie tańsze niż zwykle na danej trasie,
+a nie wszystkie możliwe połączenia.
+
+Co jest gotowe:
+
+- **Pobieranie cen**: najtańsza cena na każdy dzień i każdą trasę, w obie strony, na 6 miesięcy do przodu.
+  Pierwszy skan: 19 958 cen na 228 kierunkach (26 tras z KTW, 88 z KRK) w ok. 13 sekund.
+- **Silnik okazji**: liczy typową cenę każdej trasy, składa wylot z powrotem
+  (także wylot z KTW i powrót do KRK, i odwrotnie) i ocenia każdą kombinację w skali 0–100.
+- **Strona internetowa** (React + Tailwind) w ciemnym motywie: radar kierunków z okazjami, filtry,
+  lista okazji z kalendarzem cen trasy, widok na telefon.
+- **Automatyczne odświeżanie** cen co 6 godzin i historia zmian cen w bazie SQLite.
+- **Przygotowanie pod hotele**: każda okazja ma terminy noclegu dopasowane do godzin lotów
+  i linki do Booking.com oraz Airbnb z tymi datami.
+- **Wizz Air, LOT i inni przewoźnicy** przez Travelpayouts. Kod jest gotowy i przetestowany na symulacji API,
+  do uruchomienia potrzebny jest darmowy token (sekcja 4).
+
+## 2. Uruchomienie
+
+Wymagany Node.js w wersji 23.6 lub nowszej (TypeScript uruchamiany natywnie, wbudowany SQLite).
+
+```bash
+npm install
+npm run scan                  # pobiera ceny i wypisuje najlepsze okazje w terminalu
+npm run dev                   # tryb roboczy: strona http://localhost:5173, API :8787
+npm run build && npm start    # tryb produkcyjny: wszystko pod http://127.0.0.1:8787
+```
+
+Pozostałe komendy:
+
+| Komenda | Co robi |
+|---|---|
+| `npm run scan -- --deals-only` | tylko wypisuje okazje z bazy, bez pobierania cen |
+| `npm run scan -- --oneway` | okazje w jedną stronę |
+| `npm run check:travelpayouts` | sprawdza token Travelpayouts i pokazuje przykładowe ceny (np. `-- KRK`) |
+| `npm test` | testy (dostawca Travelpayouts na symulowanym API) |
+| `npm run typecheck` | sprawdzenie typów backendu i frontendu |
+
+### Konfiguracja (`.env`)
+
+Skopiuj `.env.example` do `.env`. Wszystkie pola są opcjonalne.
+
+| Zmienna | Domyślnie | Znaczenie |
+|---|---|---|
+| `PORT`, `HOST` | `8787`, `127.0.0.1` | adres serwera |
+| `ORIGINS` | `KTW,KRK` | lotniska wylotu (kody IATA) |
+| `HORIZON_DAYS` | `180` | jak daleko w przód szukać lotów |
+| `SCAN_INTERVAL_HOURS` | `6` | co ile godzin odświeżać ceny |
+| `TRAVELPAYOUTS_TOKEN` | puste | token Travelpayouts (Wizz Air, LOT i inni) |
+| `DB_PATH` | `data/lot-hunter.db` | plik bazy danych |
+
+## 3. Źródła danych
+
+Sprawdzone 18 listopada 2026 r. zapytaniami z tej maszyny.
+
+| Źródło | Klucz | Stan | Co daje |
+|---|---|---|---|
+| **Ryanair** (publiczne endpointy ryanair.com) | nie | działa | lista tras i najtańsza cena na każdy dzień, w obie strony |
+| **Travelpayouts / Aviasales Data API** | darmowy token | kod gotowy, czeka na token | Wizz Air, LOT, easyJet i inni, ceny z cache wyszukiwań Aviasales |
+| Wizz Air bezpośrednio | — | niedostępne | API `be.wizzair.com` ma ochronę antybotową, zapytania zwracają 404 |
+| Amadeus Self-Service | — | odrzucone | program dla deweloperów jest wygaszany |
+| Kiwi Tequila | — | odrzucone | zamknięte dla nowych kont |
+
+### Ryanair
+
+- Trasy: `GET https://www.ryanair.com/api/views/locate/searchWidget/routes/pl/airport/{IATA}`
+  (polskie nazwy miast i krajów, współrzędne, strefa czasowa).
+- Kalendarz cen: `GET https://www.ryanair.com/api/farfnd/v4/oneWayFares/{Z}/{DO}/cheapestPerDay?outboundDateFrom=…&outboundDateTo=…&currency=PLN`
+  zwraca najtańszy lot na każdy dzień z godzinami wylotu i przylotu. Zakres można podać na kilka miesięcy,
+  skaner pobiera po 92 dni.
+- Bez limitów przy 4 równoległych zapytaniach. Przy błędach 429/5xx kod ponawia zapytanie z rosnącym odstępem.
+- Ryzyko: to nieoficjalne endpointy strony ryanair.com i mogą się zmienić bez ostrzeżenia.
+  Kod jest w jednym pliku: `server/src/providers/ryanair.ts`.
+
+### Travelpayouts (Wizz Air, LOT i inni)
+
+- Endpoint: `GET https://api.travelpayouts.com/aviasales/v3/prices_for_dates`
+  z parametrami `origin` / `destination`, `departure_at=RRRR-MM`, `one_way=true`, `direct=true`,
+  `currency=pln`, `market=pl`, `limit=1000`, `page`. Token jest wysyłany w nagłówku `X-Access-Token`
+  i w parametrze `token` (oba sposoby są w oficjalnej dokumentacji).
+- Bez tokenu API zwraca `401 Unauthorized`. Bez tokenu działają tylko pliki referencyjne
+  (`/data/en/airports.json`, `/data/en/cities.json`), z których pobierane są nazwy lotnisk i miast.
+- Dane pochodzą z cache wyszukiwań użytkowników Aviasales. Są rzadsze niż kalendarz Ryanair:
+  nie każdy dzień ma cenę, a mało popularne trasy mogą nie mieć jej wcale.
+- Według danych referencyjnych Travelpayouts z Katowic latają głównie Wizz Air (m.in. Barcelona, Bergamo,
+  Beauvais, Kolonia, Dortmund, Eindhoven, Luton, Liverpool, Malmö, Sztokholm-Skavsta),
+  a LOT lata z Katowic i Krakowa m.in. do Warszawy, Monachium i Frankfurtu.
+  Ten plik jest częściowo nieaktualny (zawiera np. nieistniejące linie), dlatego skaner nie opiera na nim listy tras.
+  Trasy wynikają z faktycznie zwróconych cen.
+
+**Czego nie dało się potwierdzić bez tokenu**: oficjalna dokumentacja wersji v3 blokuje automatyczny dostęp (403).
+Nie wiadomo więc na pewno, czy API przyjmuje zapytanie tylko z lotniskiem docelowym
+(potrzebne do pobrania lotów powrotnych jednym zapytaniem). Kod obsługuje oba przypadki:
+
+1. Wyloty: jedno zapytanie na lotnisko i miesiąc (`origin=KTW&departure_at=2026-12`).
+2. Powroty: najpierw próba `destination=KTW&departure_at=…`. Jeśli API ją odrzuci,
+   skaner sam przełącza się na zapytania trasa po trasie (`origin=LTN&destination=KTW`)
+   dla każdego kierunku znalezionego w kroku 1.
+
+Oba warianty i odrzucony token są pokryte testami w `server/test/travelpayouts.test.ts`.
+
+## 4. Włączenie Wizz Air i LOT: kroki do wykonania
+
+Token jest przypisany do konta, więc konto trzeba założyć samodzielnie (ok. 2 minuty, za darmo).
+
+1. Załóż konto na https://www.travelpayouts.com.
+2. Skopiuj token API ze strony https://www.travelpayouts.com/programs/100/tools/api
+   (w panelu: Tools → API, sekcja z tokenem dostępu do danych).
+3. Wpisz go do pliku `.env` w katalogu projektu:
+   ```
+   TRAVELPAYOUTS_TOKEN=tu_wklej_token
+   ```
+4. Sprawdź połączenie:
+   ```bash
+   npm run check:travelpayouts        # Katowice
+   npm run check:travelpayouts -- KRK # Kraków
+   ```
+   Komenda pokaże, czy token działa, jacy przewoźnicy są w wynikach, przykładowe ceny
+   oraz którym sposobem będą pobierane loty powrotne.
+5. Pobierz ceny: `npm run scan` (albo przycisk „Sprawdź ceny” na stronie, albo poczekaj na automatyczne odświeżenie).
+   Stan każdego źródła widać w stopce strony („Źródła cen”).
+
+Jak dane się łączą: dla każdej trasy i dnia brany jest najtańszy lot spośród wszystkich źródeł.
+Jeśli wylot i powrót to Ryanair na tej samej trasie, przycisk rezerwacji otwiera od razu oba loty.
+W pozostałych przypadkach są dwa osobne przyciski (wylot i powrót), a lot z Travelpayouts prowadzi do wyników Aviasales.
+
+## 5. Jak wykrywane są okazje
+
+Kod: `server/src/deals.ts`.
+
+1. **Kalendarz cen**: dla każdego kierunku (np. KTW→NAP) i dnia brany jest najtańszy lot ze wszystkich źródeł.
+2. **Typowa cena w jedną stronę**: mediana wszystkich znanych cen kierunku, czyli bieżącego kalendarza
+   i historii zmian z ostatnich 120 dni. Kierunek musi mieć co najmniej 8 cen, inaczej jest pomijany
+   (za mało danych, żeby ocenić, co jest tanie).
+3. **Wylot z powrotem**: dla każdego dnia wylotu szukana jest najlepsza data powrotu w zadanym zakresie nocy,
+   także z powrotem na drugie lotnisko. Typowa cena wyjazdu to mediana najlepszych kombinacji na trasie,
+   ale nie więcej niż suma typowych cen w obie strony.
+4. **Rabat** = 1 − cena / typowa cena.
+5. **Okazja**, jeśli rabat jest nie mniejszy niż próg (domyślnie 25%, ustawiany w filtrach)
+   albo termin należy do 3% najtańszych na trasie i ma przynajmniej 60% progu rabatu.
+6. **Wynik 0–100**: 70% wagi to rabat (pełna punktacja od 70% rabatu), 30% to pozycja wśród terminów na trasie.
+7. **Oznaczenia**: „Wyjątkowa okazja” od 60% rabatu, „Świetna cena” od 45%, „Dobra cena” poniżej.
+8. **Różnorodność**: maksymalnie 3 terminy na trasę, oddalone od siebie o co najmniej 6 dni.
+
+Przykład z pierwszego skanu: Kraków → Neapol 5 grudnia, powrót do Katowic 10 grudnia, razem 141 zł
+przy typowej cenie 365 zł (61% taniej).
+
+Historia cen: przy każdym skanie do tabeli `fare_history` trafiają tylko zmienione ceny.
+Z każdym kolejnym skanem typowa cena opiera się na większej liczbie danych.
+Gdy cena terminu spadła od poprzedniego skanu, przy okazji pojawia się informacja „Potaniało o X zł”.
+
+## 6. Strona internetowa
+
+Kod: `web/src/`. React 19, Vite 8, Tailwind 4. Fonty lokalne (bez Google Fonts):
+Sofia Sans Semi Condensed (tekst) i Azeret Mono (radar, kody lotnisk). Oba mają polskie znaki.
+
+**Motyw: nocny kokpit.** Ciemny granatowo-grafitowy panel (nie czerń). Kolory jak na wyświetlaczu nawigacyjnym pilota,
+każdy z jednym znaczeniem:
+
+| Kolor | Znaczenie |
+|---|---|
+| cyjan `#5ad2e6` | kierunki z okazjami, elementy klikalne, główny przycisk |
+| purpura `#f25cd0` | tylko wybrana trasa (jak aktywna trasa w kokpicie) |
+| zieleń `#63db95` | rabat względem typowej ceny |
+| bursztyn `#f5b547` | spadek ceny od poprzedniego sprawdzenia, ostrzeżenia |
+
+Tokeny kolorów są w `web/src/index.css`. Strona ma tylko ciemny motyw.
+
+**Układ** (desktop: dwie kolumny, telefon: jedna pod drugą):
+
+- **Radar kierunków** (`components/Radar.tsx`), po lewej i przyklejony przy przewijaniu. W środku KTW i KRK,
+  każdy kierunek leży we właściwym kierunku geograficznym. Odległość jest w skali pierwiastkowej,
+  żeby rozsunąć gęste kierunki w Europie. Pierścienie pokazują odległość w km.
+  Rzut azymutalny ze środkiem między lotniskami sprawia, że najkrótsza trasa to prosta linia od środka.
+  Punkty z okazjami są cyjanowe (im większy punkt, tym większy rabat) i podpisane ceną.
+  Puste kółka to kierunki bez okazji przy obecnych filtrach. Najechanie pokazuje odległość, kurs i cenę,
+  kliknięcie otwiera najlepszą okazję do tego miejsca i rysuje purpurową linię trasy.
+  Punkty działają też z klawiatury (Tab i Enter).
+- **Animacja**: tylko jedna, przy pierwszym wczytaniu. Wskazówka radaru obraca się raz,
+  a punkty zapalają się, gdy je mija. Wyłączona przy systemowym ustawieniu „ogranicz ruch”.
+- **Lista okazji** po prawej. Każdy wiersz pokazuje rabat, miasto, daty, liczbę nocy, lotnisko i cenę oraz typową cenę.
+  Najechanie na wiersz podświetla punkt na radarze. Po rozwinięciu widać godziny lotów,
+  kalendarz cen w obie strony (słupek to najtańszy lot dnia, purpurowy to termin okazji, linia przerywana to typowa cena),
+  terminy noclegu z linkami do Booking.com i Airbnb oraz przyciski rezerwacji.
+- **Filtry**: lotnisko (w górnym pasku), rodzaj podróży, liczba nocy, miesiąc, weekendy,
+  a w „Więcej”: kraj, maksymalna cena, próg rabatu, powrót na drugie lotnisko.
+  Filtry zapisują się w adresie strony, więc link można komuś wysłać.
+
+## 7. API serwera
+
+| Metoda i adres | Opis |
+|---|---|
+| `GET /api/meta` | lotniska, kierunki, kraje, źródła i ich stan, ostatni skan |
+| `GET /api/deals` | lista okazji (parametry niżej) |
+| `GET /api/routes/:z/:do?back=KRK` | kalendarz cen trasy w obie strony z typowymi cenami |
+| `GET /api/scan` | stan skanowania |
+| `POST /api/scan` | uruchamia skanowanie (409, jeśli już trwa) |
+
+Parametry `/api/deals`: `origins=KTW,KRK`, `tripType=return|oneway`, `minNights`, `maxNights`,
+`dateFrom`, `dateTo` (RRRR-MM-DD), `countries=it,es`, `dest=NAP`, `maxPrice`, `weekendOnly=1`,
+`mixAirports=0|1`, `minDiscount` (w procentach), `perRoute`, `sort=score|price|date|discount`, `limit`.
+
+## 8. Baza danych
+
+SQLite w pliku `data/lot-hunter.db` (wbudowany moduł `node:sqlite`, bez instalowania niczego dodatkowo).
+
+| Tabela | Zawartość |
+|---|---|
+| `airports` | lotniska: nazwa, miasto, kraj, współrzędne (nazwy z Ryanair mają pierwszeństwo, bo są po polsku) |
+| `fares` | bieżący kalendarz: źródło, trasa, dzień, godziny, cena, poprzednia cena, przewoźnik, link |
+| `fare_history` | zmiany cen w czasie (przechowywane rok) |
+| `scans` | dziennik skanów |
+
+Przeszłe loty są usuwane po każdym skanie. Trasy, których źródło już nie zwraca, też są usuwane.
+
+## 9. Struktura projektu
+
+```
+shared/                         kod wspólny dla serwera i przeglądarki (bez Node)
+  engine.ts                     silnik okazji (typowa cena, kombinacje, wynik)
+  static-data.ts                format pliku danych wersji statycznej
+  links.ts                      linki rezerwacji, terminy noclegu, linki do hoteli
+  dates.ts                      daty
+server/src/
+  index.ts                      serwer Fastify: API i serwowanie strony
+  scanner.ts                    skanowanie wszystkich źródeł, harmonogram, kolejka zapytań
+  deals.ts                      wczytanie danych z bazy do silnika okazji
+  meta.ts                       lotniska, kierunki, stan źródeł (API i eksport)
+  export-static.ts              npm run export: plik danych dla wersji statycznej
+  db.ts                         schemat i zapis bazy
+  providers/ryanair.ts          źródło Ryanair
+  providers/travelpayouts.ts    źródło Travelpayouts (Wizz Air, LOT i inni)
+  providers/types.ts            wspólny interfejs źródeł
+  hotels/index.ts               terminy noclegu, linki do hoteli, interfejs pod API hoteli
+  cli.ts                        npm run scan
+  check-travelpayouts.ts        npm run check:travelpayouts
+server/test/                    testy
+web/src/
+  App.tsx                       układ strony, stan filtrów, odświeżanie
+  components/Radar.tsx          radar kierunków
+  components/Filters.tsx        filtry
+  components/DealRow.tsx        wiersz okazji i szczegóły
+  components/PriceChart.tsx     kalendarz cen (wykres słupkowy)
+  lib/api.ts, lib/format.ts     komunikacja z API, formatowanie po polsku
+docs/DOKUMENTACJA.md            ten plik
+.github/workflows/deploy.yml    skan i publikacja na FTP co 6 godzin
+```
+
+Nowe źródło lotów: plik w `server/src/providers/` implementujący `FlightProvider`
+(`id`, `label`, `enabled()`, `scan(ctx)`) i dopisanie go do tablicy `providers` w `scanner.ts`.
+
+## 10. Publikacja: wersja statyczna na zwykłym hostingu (FTP)
+
+Hosting współdzielony (np. seohost) nie uruchomi serwera Node, więc strona działa tam w wersji statycznej:
+
+- **GitHub Actions** (`.github/workflows/deploy.yml`) co 6 godzin (oraz po każdym pushu na `main`
+  i ręcznie: Actions → „Skan i publikacja” → Run workflow) skanuje ceny, buduje stronę
+  i wysyła ją przez FTP.
+- Dane trafiają do jednego pliku `data/lot-hunter.json` (~1,7 MB, ~0,3 MB po kompresji).
+  Przeglądarka liczy okazje tym samym silnikiem co serwer (`shared/engine.ts`), więc filtry działają bez zmian.
+- Baza z historią cen przechodzi między uruchomieniami przez cache GitHub Actions.
+  Gdy cache wygaśnie (7 dni bez uruchomień), typowa cena przez kilka dni opiera się tylko na kalendarzu.
+- Jeśli Ryanair nie zwróci danych, zadanie kończy się błędem i nic nie jest wysyłane
+  (na stronie zostają poprzednie ceny, GitHub wysyła e-mail o błędzie).
+- `.htaccess` włącza kompresję i ustawia cache (dane i `index.html` zawsze świeże).
+- Wysyłka nie usuwa niczego na serwerze. Stare pliki `assets/*` z poprzednich wersji można czasem skasować ręcznie.
+
+Sekrety repozytorium (Settings → Secrets and variables → Actions → New repository secret):
+
+| Sekret | Przykład |
+|---|---|
+| `FTP_SERVER` | `s123.seohost.pl` (host z panelu, zakładka FTP) |
+| `FTP_USERNAME` | login konta FTP |
+| `FTP_PASSWORD` | hasło konta FTP |
+| `FTP_DIR` | `/domains/twojadomena.pl/public_html` (katalog strony; najlepiej osobna domena lub subdomena) |
+| `TRAVELPAYOUTS_TOKEN` | opcjonalnie, włącza Wizz Air i LOT |
+
+Lokalnie wersję statyczną buduje się tak:
+
+```bash
+npm run build:static          # strona w trybie statycznym → web/dist
+npm run export -- --scan      # skan + web/dist/data/lot-hunter.json
+```
+
+## 11. Kolejny etap: hotele
+
+Już działa: terminy noclegu wyliczane z godzin lotów (zameldowanie w dniu przylotu,
+wymeldowanie w dniu lotu powrotnego) oraz linki do Booking.com i Airbnb z tymi datami.
+
+Do zrobienia:
+
+1. Wybrać źródło cen hoteli. Kandydaci: Booking.com Demand API (wymaga konta partnerskiego),
+   Hotellook przez Travelpayouts (ten sam token co dla lotów, trzeba sprawdzić, czy jest jeszcze udostępniany),
+   wyszukiwarki dostępne przez RapidAPI (zwykle z płatnym limitem).
+2. Zaimplementować interfejs `HotelProvider` w `server/src/hotels/index.ts` (metoda `search` z miastem i terminami).
+3. Dla najlepszych okazji pobierać 3–5 najtańszych hoteli z dobrą oceną i pokazywać cenę pakietu lot + hotel.
+4. Oceniać okazję łącznie: typowa cena lotu + typowa cena noclegu w danym mieście.
+
+## 12. Ograniczenia i rozwiązywanie problemów
+
+- Ceny są za osobę, w jedną stronę, bez bagażu rejestrowanego. Przed zakupem trzeba je sprawdzić u przewoźnika.
+- Ryanair i Travelpayouts mogą zmienić API. Objaw: w logu skanu błędy typu `HTTP 404` lub `HTTP 403`
+  dla jednego źródła. Błąd jednego źródła nie usuwa danych z pozostałych.
+- Pusta lista okazji przy wąskich filtrach to normalne. Wystarczy obniżyć próg rabatu albo poszerzyć zakres nocy lub miesięcy.
+- Po zmianie `.env` trzeba ponownie uruchomić serwer.
+- `npm run check:travelpayouts` z błędem 401 oznacza nieprawidłowy token.
+
+## 13. Dziennik decyzji
+
+| Decyzja | Powód |
+|---|---|
+| Node.js + TypeScript bez kompilacji, wbudowany SQLite | zero zależności natywnych, prosty start (`npm install` i gotowe) |
+| Kalendarz „najtańszy lot na dzień” zamiast pojedynczych wyszukiwań | pozwala złożyć wszystkie kombinacje wylot + powrót i policzyć typową cenę |
+| Typowa cena z mediany, nie ze średniej | odporna na pojedyncze bardzo drogie terminy (święta) |
+| Powrót na drugie lotnisko | KTW i KRK dzieli ok. 80 km, co często daje dużo tańszy wyjazd |
+| Wizz Air przez Travelpayouts | bezpośrednie API Wizz Air jest chronione przed automatami |
+| Hotele najpierw jako linki z dopasowanymi datami | działa od razu bez klucza API, a interfejs jest gotowy pod prawdziwe ceny |
+| Wersja statyczna + GitHub Actions zamiast serwera | hosting seohost (SH 1) nie uruchamia Node; silnik okazji działa w przeglądarce, skan co 6 h na GitHubie za darmo |

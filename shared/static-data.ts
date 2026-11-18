@@ -1,0 +1,123 @@
+/**
+ * Format pliku z danymi dla statycznej wersji strony (data/lot-hunter.json).
+ * Generuje go `npm run export` (GitHub Actions), czyta przeglądarka.
+ * Loty zapisane są jako krotki, żeby plik był mały.
+ */
+import { buildCalendars, type Airport, type Dataset, type Fare } from './engine.ts';
+import { ryanairOneWayLink } from './links.ts';
+
+export interface GeoAirport {
+  code: string;
+  name: string;
+  city: string;
+  country: string;
+  countryCode: string;
+  lat: number | null;
+  lon: number | null;
+}
+
+export interface ScanState {
+  running: boolean;
+  startedAt: string | null;
+  total: number;
+  done: number;
+  lastError: string | null;
+}
+
+export interface Meta {
+  origins: GeoAirport[];
+  destinations: GeoAirport[];
+  countries: { code: string; name: string }[];
+  providers: {
+    id: string;
+    label: string;
+    enabled: boolean;
+    status: { ok: boolean; routes: number; error: string | null; at: string } | null;
+  }[];
+  fareCount: number;
+  lastScan: { finishedAt: string; fares: number; routes: number } | null;
+  scan: ScanState;
+  horizonDays: number;
+}
+
+/** [nazwa, miasto, kraj, kod kraju, lat, lon] */
+type AirportTuple = [string, string, string, string, number | null, number | null];
+/** [data, cena, poprzednia cena, wylot, przylot, indeks dostawcy, przewoźnik, link (null = domyślny)] */
+type FareTuple = [string, number, number | null, string | null, string | null, number, string | null, string | null];
+
+export interface StaticFile {
+  version: 1;
+  generatedAt: string;
+  meta: Meta;
+  providers: string[];
+  airports: Record<string, AirportTuple>;
+  baselines: Record<string, number>;
+  routes: Record<string, FareTuple[]>;
+}
+
+const defaultLink = (provider: string, o: string, d: string, date: string) =>
+  provider === 'ryanair' ? ryanairOneWayLink(o, d, date) : null;
+
+export function encodeStatic(data: Dataset, meta: Meta): StaticFile {
+  const providers: string[] = [];
+  const providerIdx = (p: string) => {
+    const i = providers.indexOf(p);
+    return i >= 0 ? i : providers.push(p) - 1;
+  };
+  const routes: StaticFile['routes'] = {};
+  for (const [key, days] of data.calendars) {
+    const [o, d] = key.split('-');
+    routes[key] = [...days.values()]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((f) => [
+        f.date,
+        f.price,
+        f.prevPrice,
+        f.depTime,
+        f.arrTime,
+        providerIdx(f.provider),
+        f.carrier,
+        f.link === defaultLink(f.provider, o, d, f.date) ? null : f.link,
+      ]);
+  }
+  const airports: StaticFile['airports'] = {};
+  for (const a of data.airports.values()) airports[a.code] = [a.name, a.city, a.country, a.countryCode, a.lat, a.lon];
+  return {
+    version: 1,
+    generatedAt: new Date().toISOString(),
+    meta,
+    providers,
+    airports,
+    baselines: Object.fromEntries([...data.baselines].map(([k, v]) => [k, Math.round(v * 100) / 100])),
+    routes,
+  };
+}
+
+export function decodeStatic(file: StaticFile, today: string): Dataset {
+  const airports = new Map<string, Airport>(
+    Object.entries(file.airports).map(([code, [name, city, country, countryCode, lat, lon]]) => [
+      code,
+      { code, name, city, country, countryCode, lat, lon },
+    ]),
+  );
+  const fares: Fare[] = [];
+  for (const [key, rows] of Object.entries(file.routes)) {
+    const [origin, dest] = key.split('-');
+    for (const [date, price, prevPrice, depTime, arrTime, p, carrier, link] of rows) {
+      const provider = file.providers[p];
+      fares.push({
+        provider,
+        origin,
+        dest,
+        date,
+        price,
+        prevPrice,
+        depTime,
+        arrTime,
+        carrier,
+        link: link ?? defaultLink(provider, origin, dest, date),
+      });
+    }
+  }
+  return { airports, calendars: buildCalendars(fares, today), baselines: new Map(Object.entries(file.baselines)) };
+}

@@ -1,0 +1,140 @@
+import { config } from './config.ts';
+import { addDays, todayPL } from './dates.ts';
+import { db, pruneOld, replaceRouteFares, upsertAirport } from './db.ts';
+import { ryanair } from './providers/ryanair.ts';
+import { travelpayouts } from './providers/travelpayouts.ts';
+import type { FlightProvider } from './providers/types.ts';
+
+export const providers: FlightProvider[] = [ryanair, travelpayouts];
+
+export interface ScanState {
+  running: boolean;
+  startedAt: string | null;
+  total: number;
+  done: number;
+  lastError: string | null;
+  /** Wynik ostatniego skanu dla każdego źródła. */
+  providers: Record<string, { ok: boolean; routes: number; error: string | null; at: string }>;
+}
+
+export const scanState: ScanState = {
+  running: false,
+  startedAt: null,
+  total: 0,
+  done: 0,
+  lastError: null,
+  providers: {},
+};
+
+function limiter(concurrency: number) {
+  let active = 0;
+  const queue: (() => void)[] = [];
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (active >= concurrency) await new Promise<void>((r) => queue.push(r));
+    active++;
+    try {
+      return await task();
+    } finally {
+      active--;
+      queue.shift()?.();
+    }
+  };
+}
+
+export function lastScan() {
+  return (
+    (db.prepare("SELECT * FROM scans WHERE status = 'ok' ORDER BY id DESC LIMIT 1").get() as
+      | { id: number; started_at: string; finished_at: string; fares_count: number; routes_count: number }
+      | undefined) ?? null
+  );
+}
+
+export async function runScan(log: (m: string) => void = console.log): Promise<{ ok: boolean; fares: number }> {
+  if (scanState.running) return { ok: false, fares: 0 };
+  const startedAt = new Date().toISOString();
+  Object.assign(scanState, { running: true, startedAt, total: 0, done: 0, lastError: null });
+  const scanId = Number(
+    db.prepare("INSERT INTO scans (started_at, status) VALUES (?, 'running')").run(startedAt).lastInsertRowid,
+  );
+
+  const today = todayPL();
+  const dateFrom = addDays(today, 1);
+  const dateTo = addDays(today, config.horizonDays);
+  let fares = 0;
+  let routes = 0;
+
+  try {
+    for (const p of providers.filter((p) => p.enabled())) {
+      log(`▶ ${p.label}: skanuję ${config.origins.join(', ')} (${dateFrom} – ${dateTo})`);
+      const t0 = Date.now();
+      let providerRoutes = 0;
+      try {
+        await p.scan({
+          origins: config.origins,
+          dateFrom,
+          dateTo,
+          currency: config.currency,
+          run: limiter(config.concurrency),
+          saveAirport: (a) => upsertAirport(a, p.id),
+          save: (cal) => {
+            replaceRouteFares(p.id, cal.origin, cal.dest, dateFrom, cal.fares);
+            fares += cal.fares.length;
+            providerRoutes++;
+          },
+          progress: (t, d) => {
+            scanState.total += t;
+            scanState.done += d;
+          },
+          log,
+        });
+      } catch (e) {
+        // błąd jednego źródła nie przekreśla danych z pozostałych
+        const msg = (e as Error).message;
+        scanState.providers[p.id] = { ok: false, routes: providerRoutes, error: msg, at: new Date().toISOString() };
+        log(`✖ ${p.label}: ${msg}`);
+        continue;
+      }
+      scanState.providers[p.id] = { ok: true, routes: providerRoutes, error: null, at: new Date().toISOString() };
+      routes += providerRoutes;
+      // trasy, których dostawca już nie zwrócił (np. zawieszone) — usuwamy stare ceny
+      if (providerRoutes > 0) {
+        db.prepare('DELETE FROM fares WHERE provider = ? AND fetched_at < ?').run(p.id, startedAt);
+      }
+      log(`✔ ${p.label}: ${providerRoutes} kierunków w ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+    }
+    pruneOld(today);
+    db.prepare("UPDATE scans SET finished_at = ?, status = 'ok', fares_count = ?, routes_count = ? WHERE id = ?").run(
+      new Date().toISOString(),
+      fares,
+      routes,
+      scanId,
+    );
+    log(`Gotowe: ${fares} cen na ${routes} kierunkach.`);
+    return { ok: true, fares };
+  } catch (e) {
+    const msg = (e as Error).message;
+    scanState.lastError = msg;
+    db.prepare("UPDATE scans SET finished_at = ?, status = 'error', error = ? WHERE id = ?").run(
+      new Date().toISOString(),
+      msg,
+      scanId,
+    );
+    log(`✖ Skan przerwany: ${msg}`);
+    return { ok: false, fares };
+  } finally {
+    scanState.running = false;
+  }
+}
+
+/** Uruchamia skan, jeśli ostatni udany jest starszy niż interwał. Sprawdza co 15 min. */
+export function startScheduler(log: (m: string) => void) {
+  const maybeScan = () => {
+    const last = lastScan();
+    const age = last ? Date.now() - Date.parse(last.finished_at) : Infinity;
+    if (age >= config.scanIntervalHours * 3600e3) void runScan(log);
+  };
+  // Niedokończone skany z poprzedniego uruchomienia
+  db.prepare("UPDATE scans SET status = 'aborted' WHERE status = 'running'").run();
+  maybeScan();
+  setInterval(maybeScan, 15 * 60e3).unref();
+}

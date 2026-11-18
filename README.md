@@ -1,0 +1,83 @@
+# Lot Hunter
+
+Wyszukiwarka okazyjnych lotów z **Katowic-Pyrzowic (KTW)** i **Krakowa-Balic (KRK)**.
+Co kilka godzin pobiera ceny na każdy dzień i każdą trasę, a pokazuje tylko loty wyraźnie tańsze niż zwykle.
+
+## Szybki start
+
+```bash
+npm install
+npm run scan     # pierwsze pobranie cen (~15 s) + lista okazji w terminalu
+npm run dev      # API :8787 + strona :5173 (http://localhost:5173)
+```
+
+Produkcyjnie:
+
+```bash
+npm run build && npm start   # jedna usługa na http://127.0.0.1:8787
+```
+
+Wersja statyczna na zwykłym hostingu (FTP): GitHub Actions co 6 godzin skanuje ceny i wysyła stronę na serwer.
+Konfiguracja w sekcji 10 dokumentacji (`npm run build:static`, `npm run export -- --scan`).
+
+Ustawienia: skopiuj `.env.example` do `.env` (lotniska, horyzont, interwał skanowania, token Travelpayouts).
+
+Inne komendy: `npm run check:travelpayouts` (test tokenu), `npm test`, `npm run typecheck`.
+
+**Pełna dokumentacja: [docs/DOKUMENTACJA.md](docs/DOKUMENTACJA.md)** (źródła danych, algorytm, API, włączenie Wizz Air i LOT, plan hoteli).
+
+## Źródła danych (darmowe)
+
+| Źródło | Klucz | Co daje |
+|---|---|---|
+| Ryanair (publiczne endpointy ryanair.com) | nie | Wszystkie trasy z KTW/KRK, najtańsza cena na każdy dzień, w obie strony, ~6 mies. do przodu |
+| Travelpayouts / Aviasales Data API | darmowy token | Wizz Air, LOT i inni przewoźnicy (ceny z cache Aviasales, rzadsze) |
+
+Wizz Air nie udostępnia API bez ochrony antybotowej, dlatego trafia do aplikacji przez Travelpayouts.
+Żeby go włączyć: załóż konto na travelpayouts.com, skopiuj token API do `TRAVELPAYOUTS_TOKEN` w `.env`
+i uruchom `npm run check:travelpayouts`. Szczegóły w sekcji 4 dokumentacji.
+
+## Jak liczona jest okazja
+
+1. Dla każdego kierunku (np. KTW→NAP) liczona jest **typowa cena**: mediana z kalendarza cen na najbliższe miesiące
+   i historii zmian cen z ostatnich 120 dni (zapisywanej przy każdym skanie).
+2. Dla lotów tam i z powrotem składane są wszystkie kombinacje wylot + powrót w zadanym zakresie nocy,
+   także z powrotem na drugie lotnisko (wylot z KTW, powrót do KRK i odwrotnie).
+   Typowa cena wyjazdu to mediana najlepszych kombinacji na trasie.
+3. Okazja = termin tańszy od typowej ceny o co najmniej ustawiony próg (domyślnie 25%)
+   lub należący do 3% najtańszych terminów na trasie.
+4. Wynik 0–100 łączy wielkość rabatu (70%) i pozycję wśród terminów na trasie (30%).
+   Na trasę przypada maks. kilka terminów, oddalonych od siebie o co najmniej 6 dni.
+
+## API
+
+- `GET /api/meta` — lotniska, kierunki, kraje, stan skanu
+- `GET /api/deals?origins=KTW,KRK&tripType=return&minNights=2&maxNights=7&dateFrom=&dateTo=&countries=it,es&maxPrice=&weekendOnly=1&mixAirports=1&minDiscount=25&sort=score|price|date|discount`
+- `GET /api/routes/:origin/:dest?back=KRK` — kalendarz cen trasy w obie strony
+- `POST /api/scan` — uruchom skanowanie (status: `GET /api/scan`)
+
+## Hotele (kolejny etap)
+
+Każda okazja tam i z powrotem ma już **okno pobytu dopasowane do lotów**
+(zameldowanie w dniu przylotu, wymeldowanie w dniu lotu powrotnego) i linki do Booking.com/Airbnb z tymi datami.
+Kontrakt dla dostawców cen hoteli jest w `server/src/hotels/index.ts` (`HotelProvider`) — po podpięciu API
+można liczyć cenę pakietu lot + hotel i oceniać okazje łącznie.
+
+## Struktura
+
+```
+shared/                 silnik okazji i format danych — wspólne dla serwera i przeglądarki
+server/src/
+  index.ts              serwer Fastify, API, serwowanie strony
+  export-static.ts      npm run export: dane dla wersji statycznej
+  scanner.ts            orkiestracja skanów + harmonogram
+  deals.ts              silnik okazji (typowa cena, kombinacje, wynik)
+  db.ts                 SQLite (node:sqlite): kalendarze cen, historia, lotniska
+  providers/ryanair.ts  źródło Ryanair
+  providers/travelpayouts.ts  źródło Aviasales (opcjonalne)
+  hotels/index.ts       okno pobytu, linki do hoteli, interfejs pod API hoteli
+  cli.ts                npm run scan
+web/src/                React + Tailwind (radar kierunków, filtry, lista okazji, kalendarz cen)
+```
+
+Wymaga Node.js ≥ 23.6 (TypeScript uruchamiany natywnie, wbudowany SQLite).

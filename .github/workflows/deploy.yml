@@ -1,0 +1,85 @@
+# Co 6 godzin: skan cen → budowa statycznej strony → wysyłka na FTP (seohost).
+#
+# Wymagane sekrety repozytorium (Settings → Secrets and variables → Actions):
+#   FTP_SERVER    host FTP, np. s123.seohost.pl
+#   FTP_USERNAME  login FTP
+#   FTP_PASSWORD  hasło FTP
+#   FTP_DIR       katalog strony na serwerze, np. /domains/twojadomena.pl/public_html
+# Opcjonalnie:
+#   TRAVELPAYOUTS_TOKEN  token Aviasales Data API (Wizz Air, LOT)
+name: Skan i publikacja
+
+on:
+  schedule:
+    - cron: '17 */6 * * *' # 00:17, 06:17, 12:17, 18:17 UTC
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # baza z historią cen przechodzi między uruchomieniami przez cache
+      # (z niej liczona jest "typowa cena" i spadki cen)
+      - name: Przywróć bazę cen
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: lot-hunter-db-${{ github.run_id }}
+          restore-keys: lot-hunter-db-
+
+      - name: Zbuduj stronę
+        run: npm run build:static
+
+      - name: Skanuj ceny i zapisz dane strony
+        run: npm run export -- --scan
+        env:
+          TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
+
+      - name: Zapisz bazę cen
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: lot-hunter-db-${{ github.run_id }}
+
+      - name: Wyślij na FTP
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIR: ${{ secrets.FTP_DIR }}
+        run: |
+          if [ -z "$FTP_SERVER" ] || [ -z "$FTP_USERNAME" ] || [ -z "$FTP_PASSWORD" ] || [ -z "$FTP_DIR" ]; then
+            echo "::error::Brak sekretów FTP_SERVER / FTP_USERNAME / FTP_PASSWORD / FTP_DIR"
+            exit 1
+          fi
+          sudo apt-get install -y -qq lftp >/dev/null
+          # najpierw pliki z hashem i dane, na końcu index.html — odwiedzający nie trafi na niepełną wersję.
+          # Bez --delete: nic poza plikami strony nie jest usuwane z serwera.
+          lftp -u "$FTP_USERNAME","$FTP_PASSWORD" "$FTP_SERVER" <<EOF
+          set ftp:ssl-allow yes
+          set ssl:verify-certificate no
+          set net:max-retries 3
+          set net:timeout 30
+          mkdir -p -f "$FTP_DIR"
+          cd "$FTP_DIR"
+          mirror -R --verbose=1 --parallel=4 --exclude-glob index.html web/dist .
+          put web/dist/index.html -o index.html
+          bye
+          EOF
