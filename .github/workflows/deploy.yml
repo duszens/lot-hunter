@@ -74,6 +74,12 @@ jobs:
             echo "::error::Brak sekretów FTP_SERVER / FTP_USERNAME / FTP_PASSWORD / FTP_DIR"
             exit 1
           fi
+          # usuń niewidoczne znaki (np. nową linię doklejoną przy wklejaniu sekretu)
+          trim() { printf '%s' "$1" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'; }
+          [ "$(trim "$FTP_DIR")" != "$FTP_DIR" ] && echo "::warning::Sekret FTP_DIR zawiera spacje lub znak nowej linii na brzegach (pominięte)"
+          FTP_SERVER=$(trim "$FTP_SERVER"); FTP_USERNAME=$(trim "$FTP_USERNAME"); FTP_DIR=$(trim "$FTP_DIR")
+          FTP_PASSWORD=$(printf '%s' "$FTP_PASSWORD" | tr -d '\r\n')
+          echo "Katalog docelowy (litery ukryte): $(printf '%s' "$FTP_DIR" | sed 's/[A-Za-z0-9-]/x/g')"
           sudo apt-get install -y -qq lftp >/dev/null
           # najpierw pliki z hashem i dane, na końcu index.html — odwiedzający nie trafi na niepełną wersję.
           # Bez --delete: nic poza plikami strony nie jest usuwane z serwera.
