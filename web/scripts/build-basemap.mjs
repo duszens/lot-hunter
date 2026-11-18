@@ -12,10 +12,12 @@ const require = createRequire(import.meta.url);
 const topo = JSON.parse(readFileSync(require.resolve('world-atlas/countries-50m.json'), 'utf8'));
 const world = feature(topo, topo.objects.countries);
 
-// obszar: od Islandii i Kanarów po Zatokę Perską
-const BOX = { w: -40, e: 75, s: 4, n: 76 };
+// obszar z dużym zapasem: mapa dopasowuje się do kierunków (od Islandii i Kanarów po Zatokę Perską),
+// a na szerokim lub wysokim ekranie pokazuje więcej niż sam ich zasięg
+const BOX = { w: -55, e: 95, s: -25, n: 78 };
 const inBox = ([x, y]) => x >= BOX.w - 12 && x <= BOX.e + 12 && y >= BOX.s - 8 && y <= BOX.n + 6;
 const MIN_STEP = 0.08; // ~8 km: niewidoczne przy całej mapie, akceptowalne po przybliżeniu
+const FAR_STEP = 0.3;
 const round = (c) => [Math.round(c[0] * 100) / 100, Math.round(c[1] * 100) / 100];
 
 // przycięcie pierścienia do prostokąta (Sutherland–Hodgman)
@@ -61,7 +63,9 @@ for (const f of world.features) {
         ring.forEach((c, i) => {
           const p = round(c);
           const last = out[out.length - 1];
-          const far = !last || Math.hypot(p[0] - last[0], p[1] - last[1]) >= MIN_STEP;
+          // poza Europą i Morzem Śródziemnym (zawsze w małej skali) upraszczamy mocniej
+          const step = p[1] < 27 || p[0] > 48 || p[0] < -30 ? FAR_STEP : MIN_STEP;
+          const far = !last || Math.hypot(p[0] - last[0], p[1] - last[1]) >= step;
           if (far || i === ring.length - 1) out.push(p);
         });
         return out;
