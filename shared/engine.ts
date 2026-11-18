@@ -64,7 +64,7 @@ export interface DealQuery {
   mixAirports: boolean; // wylot z KTW, powrót do KRK (i odwrotnie)
   minDiscount: number; // 0..1
   perRoute: number;
-  sort: 'score' | 'price' | 'date' | 'discount' | 'package';
+  sort: 'score' | 'price' | 'date' | 'discount' | 'package' | 'combo';
   limit: number;
 }
 
@@ -283,7 +283,13 @@ export function findDeals(data: Dataset, q: DealQuery, today: string): { deals: 
     all.push(...picked);
   }
 
-  for (const x of all) x.hotel = hotelsForStay(data.hotels, x.destination.code, x.destination.city, x.stay, x.price);
+  for (const x of all) {
+    x.hotel = hotelsForStay(data.hotels, x.destination.code, x.destination.city, x.stay, {
+      price: x.price,
+      typical: x.typicalPrice,
+      percentile: x.percentile,
+    });
+  }
 
   const sorters: Record<DealQuery['sort'], (a: Deal, b: Deal) => number> = {
     score: (a, b) => b.score - a.score || a.price - b.price,
@@ -292,6 +298,8 @@ export function findDeals(data: Dataset, q: DealQuery, today: string): { deals: 
     discount: (a, b) => b.discount - a.discount,
     // najtańszy wyjazd z noclegiem na osobę; okazje bez cen hoteli na końcu
     package: (a, b) => (a.hotel?.perPerson ?? Infinity) - (b.hotel?.perPerson ?? Infinity) || a.price - b.price,
+    // ocena łączna lot + hotel; okazje bez oceny wyjazdu na końcu, wg samego lotu
+    combo: (a, b) => (b.hotel?.score ?? -1) - (a.hotel?.score ?? -1) || b.score - a.score,
   };
   all.sort(sorters[q.sort]);
   return { deals: all.slice(0, q.limit), candidates };

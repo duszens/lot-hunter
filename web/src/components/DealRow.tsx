@@ -72,6 +72,25 @@ function HotelSection({ deal: d, hotel: h }: { deal: Deal; hotel: DealHotel | nu
         )}
       </header>
 
+      {h && h.typicalPerPerson != null && h.discount != null && (
+        <p className="border-b border-line px-3 py-2 text-[13px] text-muted">
+          {h.discount >= 0.05 ? (
+            <>
+              Cały wyjazd <span className="font-semibold text-green">{pct(h.discount)} taniej</span> niż zwykle
+            </>
+          ) : h.discount <= -0.05 ? (
+            <>
+              Cały wyjazd <span className="font-semibold text-amber">{pct(-h.discount)} drożej</span> niż zwykle — hotele w
+              tym terminie są drogie
+            </>
+          ) : (
+            <>Cały wyjazd w typowej cenie</>
+          )}
+          : zwykle ok. <s className="tabular-nums">{money(h.typicalPerPerson)}</s> na osobę (typowe loty + typowy nocleg w
+          tym mieście). Ocena wyjazdu: <span className="font-semibold text-ink-2">{h.score}/100</span>.
+        </p>
+      )}
+
       {h?.exact ? (
         <ul className="divide-y divide-line">
           {h.offers.map((o, i) => (
@@ -210,6 +229,9 @@ export function DealRow({
               <span className="truncate">
                 z hotelem {d.hotel.exact ? '' : 'ok. '}
                 <span className="font-semibold tabular-nums text-ink">{money(d.hotel.perPerson)}</span> na osobę
+                {d.hotel.discount != null && d.hotel.discount >= 0.05 && (
+                  <span className="ml-1.5 font-semibold text-green tabular-nums">−{pct(d.hotel.discount)}</span>
+                )}
               </span>
             </span>
           )}

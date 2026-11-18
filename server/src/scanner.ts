@@ -106,7 +106,9 @@ export async function runScan(log: (m: string) => void = console.log): Promise<{
       log(`✔ ${p.label}: ${providerRoutes} kierunków w ${((Date.now() - t0) / 1000).toFixed(0)} s`);
     }
     pruneOld(today);
-    await scanHotelsForDeals(today, log);
+    // SKIP_HOTELS=1: szybki skan samych lotów (GitHub Actions co 2 h); hotele zostają z poprzedniego skanu
+    if (process.env.SKIP_HOTELS === '1') log('Hotele: pominięte w tym skanie (SKIP_HOTELS=1)');
+    else await scanHotelsForDeals(today, log);
     db.prepare("UPDATE scans SET finished_at = ?, status = 'ok', fares_count = ?, routes_count = ? WHERE id = ?").run(
       new Date().toISOString(),
       fares,

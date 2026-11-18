@@ -25,7 +25,15 @@ export interface CityHotels {
   stays: Record<string, StayRate[]>;
   /** Typowa cena najtańszego z wybranych hoteli za noc (mediana ze wszystkich terminów). */
   typicalNightly: number | null;
+  /** Z ilu terminów policzono typicalNightly (ocena łączna wymaga co najmniej MIN_HOTEL_SAMPLES). */
+  samples?: number;
+  /** Z ilu różnych miesięcy pochodzą te terminy (ochrona przed sezonowością, np. same święta). */
+  months?: number;
 }
+
+/** Minimalna liczba terminów z cenami w mieście i liczba różnych miesięcy, żeby ocenić wyjazd łącznie. */
+export const MIN_HOTEL_SAMPLES = 5;
+export const MIN_HOTEL_MONTHS = 2;
 
 export interface HotelData {
   updatedAt: string;
@@ -57,6 +65,23 @@ export interface DealHotel {
   stayTotal: number;
   /** Lot + połowa ceny pokoju 2-os. — koszt wyjazdu na osobę. */
   perPerson: number;
+  /** Typowy koszt wyjazdu na osobę: typowa cena lotów + typowy nocleg w mieście (null = za mało danych). */
+  typicalPerPerson: number | null;
+  /** Rabat całego wyjazdu względem typowego kosztu (0..1, null = brak oceny). */
+  discount: number | null;
+  /** Wynik 0–100 całego wyjazdu (lot + hotel). */
+  score: number | null;
+}
+
+/**
+ * Ocena łączna: rabat liczony od typowego kosztu wyjazdu (loty + nocleg), a nie samego lotu.
+ * Tani lot do drogiego w tym terminie miasta wypada słabiej, tani lot + tani hotel — lepiej.
+ * Rabaty wyjazdów są mniejsze niż samych lotów (hotel „rozcieńcza” rabat), stąd skala do 50%.
+ */
+export function packageScore(discount: number, flightPercentile: number) {
+  const d = Math.min(Math.max(discount, 0) / 0.5, 1);
+  const p = (1 - flightPercentile) ** 2;
+  return Math.round(100 * Math.min(1, 0.75 * d + 0.25 * p));
 }
 
 export const stayKey = (checkIn: string, checkOut: string) => `${checkIn}|${checkOut}`;
@@ -80,7 +105,7 @@ export function hotelsForStay(
   destCode: string,
   city: string,
   stay: { checkIn: string; checkOut: string; nights: number } | null,
-  flightPrice: number,
+  flight: { price: number; typical: number; percentile: number },
 ): DealHotel | null {
   if (!data || !stay || stay.nights < 1) return null;
   const geo = HOTEL_GEO[destCode];
@@ -88,6 +113,21 @@ export function hotelsForStay(
   if (!c) return null;
   const rates = c.stays[stayKey(stay.checkIn, stay.checkOut)];
   const base = { checkIn: stay.checkIn, checkOut: stay.checkOut, nights: stay.nights };
+  const typicalPerPerson =
+    c.typicalNightly && (c.samples ?? 0) >= MIN_HOTEL_SAMPLES && (c.months ?? 0) >= MIN_HOTEL_MONTHS
+      ? Math.round(flight.typical + (c.typicalNightly * stay.nights) / 2)
+      : null;
+  const rate = (stayTotal: number) => {
+    const perPerson = Math.round(flight.price + stayTotal / 2);
+    const discount = typicalPerPerson ? Math.round((1 - perPerson / typicalPerPerson) * 1000) / 1000 : null;
+    return {
+      stayTotal,
+      perPerson,
+      typicalPerPerson,
+      discount,
+      score: discount == null ? null : packageScore(discount, flight.percentile),
+    };
+  };
 
   if (rates?.length) {
     const offers = rates
@@ -109,18 +149,15 @@ export function hotelsForStay(
       .sort((a, b) => a.total - b.total);
     const soldOut = rates.length - offers.length;
     if (offers.length) {
-      const stayTotal = offers[0].total;
-      return { ...base, exact: true, offers, soldOut, stayTotal, perPerson: Math.round(flightPrice + stayTotal / 2) };
+      return { ...base, exact: true, offers, soldOut, ...rate(offers[0].total) };
     }
   }
   if (!c.typicalNightly) return null;
-  const stayTotal = Math.round(c.typicalNightly * stay.nights);
   return {
     ...base,
     exact: false,
     offers: [],
     soldOut: rates?.length ?? 0,
-    stayTotal,
-    perPerson: Math.round(flightPrice + stayTotal / 2),
+    ...rate(Math.round(c.typicalNightly * stay.nights)),
   };
 }

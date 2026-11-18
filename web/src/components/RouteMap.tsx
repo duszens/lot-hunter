@@ -452,6 +452,7 @@ export function RouteMap({
                   <span className="ml-2 text-[13px] text-muted">
                     z hotelem {d.hotel.exact ? '' : 'ok. '}
                     {money(d.hotel.perPerson)}
+                    {d.hotel.discount != null && d.hotel.discount >= 0.05 && ` (−${pct(d.hotel.discount)})`}
                   </span>
                 )}
               </p>

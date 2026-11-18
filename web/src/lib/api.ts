@@ -25,7 +25,7 @@ export interface Filters {
   weekendOnly: boolean;
   mixAirports: boolean;
   minDiscount: number;
-  sort: 'score' | 'price' | 'date' | 'discount' | 'package';
+  sort: 'score' | 'price' | 'date' | 'discount' | 'package' | 'combo';
 }
 
 type DealsResult = { deals: Deal[]; candidates: number; tookMs: number };

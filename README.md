@@ -17,7 +17,7 @@ Produkcyjnie:
 npm run build && npm start   # jedna usługa na http://127.0.0.1:8787
 ```
 
-Wersja statyczna na zwykłym hostingu (FTP): GitHub Actions co 6 godzin skanuje ceny i wysyła stronę na serwer.
+Wersja statyczna na zwykłym hostingu (FTP): GitHub Actions co 2 godziny skanuje loty (co 6 godzin także hotele) i wysyła stronę na serwer.
 Konfiguracja w sekcji 10 dokumentacji (`npm run build:static`, `npm run export -- --scan`).
 
 Ustawienia: skopiuj `.env.example` do `.env` (lotniska, horyzont, interwał skanowania, token Travelpayouts).
@@ -61,7 +61,8 @@ i uruchom `npm run check:travelpayouts`. Szczegóły w sekcji 4 dokumentacji.
 Każda okazja tam i z powrotem ma **termin pobytu dopasowany do lotów** (zameldowanie w dniu przylotu,
 wymeldowanie w dniu lotu powrotnego). Skan pobiera ceny 3 dobrze ocenianych hoteli na ten termin
 z Xotelo (Booking.com, Agoda, Trip.com; darmowe, bez klucza), a strona pokazuje koszt wyjazdu z hotelem
-na osobę. Szczegóły w sekcji 11 dokumentacji.
+na osobę oraz **ocenę całego wyjazdu** (lot + hotel względem typowego kosztu wyjazdu do tego miasta).
+Szczegóły w sekcji 11 dokumentacji.
 
 ## Struktura
 

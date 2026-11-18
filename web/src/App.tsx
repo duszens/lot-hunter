@@ -34,7 +34,7 @@ function readUrl(): F {
     weekendOnly: p.get('weekend') === '1',
     mixAirports: p.get('mix') !== '0',
     minDiscount: n('rabat', DEFAULTS.minDiscount),
-    sort: (['score', 'price', 'date', 'discount', 'package'] as const).find((s) => s === p.get('sort')) ?? 'score',
+    sort: (['score', 'price', 'date', 'discount', 'package', 'combo'] as const).find((s) => s === p.get('sort')) ?? 'score',
   };
 }
 
@@ -299,6 +299,7 @@ export default function App() {
                 <option value="price">najniższa cena</option>
                 <option value="discount">największy rabat</option>
                 <option value="date">najbliższy termin</option>
+                <option value="combo">najlepsze z hotelem</option>
                 <option value="package">najtaniej z hotelem</option>
               </select>
             </label>

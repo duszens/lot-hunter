@@ -1,4 +1,6 @@
-# Co 6 godzin: skan cen → budowa statycznej strony → wysyłka na FTP (seohost).
+# Co 2 godziny: skan lotów → budowa statycznej strony → wysyłka na FTP (seohost).
+# Co 6 godzin (00, 06, 12, 18 UTC) także ceny hoteli — trwa ok. 4 min dłużej.
+# Zużycie: ok. 1200 min/mies. z 2000 darmowych dla repozytorium prywatnego.
 #
 # Wymagane sekrety repozytorium (Settings → Secrets and variables → Actions):
 #   FTP_SERVER    host FTP, np. s123.seohost.pl
@@ -16,7 +18,8 @@ env:
 
 on:
   schedule:
-    - cron: '17 */6 * * *' # 00:17, 06:17, 12:17, 18:17 UTC
+    - cron: '17 */6 * * *' # pełny skan z hotelami: 00:17, 06:17, 12:17, 18:17 UTC
+    - cron: '17 2,4,8,10,14,16,20,22 * * *' # same loty, pomiędzy
   workflow_dispatch:
   push:
     branches: [main]
@@ -56,6 +59,8 @@ jobs:
         run: npm run export -- --scan
         env:
           TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
+          # harmonogram "same loty" pomija hotele; ręczne uruchomienie i push robią pełny skan
+          SKIP_HOTELS: ${{ github.event.schedule == '17 2,4,8,10,14,16,20,22 * * *' && '1' || '0' }}
 
       - name: Zapisz bazę cen
         uses: actions/cache/save@v4

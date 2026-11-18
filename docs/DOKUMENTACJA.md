@@ -16,7 +16,7 @@ Co jest gotowe:
   (także wylot z KTW i powrót do KRK, i odwrotnie) i ocenia każdą kombinację w skali 0–100.
 - **Strona internetowa** (React + Tailwind) w ciemnym motywie: mapa kierunków z okazjami, filtry,
   lista okazji z kalendarzem cen trasy, widok na telefon.
-- **Automatyczne odświeżanie** cen co 6 godzin i historia zmian cen w bazie SQLite.
+- **Automatyczne odświeżanie**: loty co 2 godziny, ceny hoteli co 6 godzin; historia zmian cen w bazie SQLite.
 - **Przygotowanie pod hotele**: każda okazja ma terminy noclegu dopasowane do godzin lotów
   i linki do Booking.com oraz Airbnb z tymi datami.
 - **Wizz Air, LOT i inni przewoźnicy** przez Travelpayouts. Kod jest gotowy i przetestowany na symulacji API,
@@ -253,7 +253,7 @@ web/src/
   components/PriceChart.tsx     kalendarz cen (wykres słupkowy)
   lib/api.ts, lib/format.ts     komunikacja z API, formatowanie po polsku
 docs/DOKUMENTACJA.md            ten plik
-.github/workflows/deploy.yml    skan i publikacja na FTP co 6 godzin
+.github/workflows/deploy.yml    skan i publikacja na FTP (loty co 2 h, hotele co 6 h)
 ```
 
 Nowe źródło lotów: plik w `server/src/providers/` implementujący `FlightProvider`
@@ -263,7 +263,10 @@ Nowe źródło lotów: plik w `server/src/providers/` implementujący `FlightPro
 
 Hosting współdzielony (np. seohost) nie uruchomi serwera Node, więc strona działa tam w wersji statycznej:
 
-- **GitHub Actions** (`.github/workflows/deploy.yml`) co 6 godzin (oraz po każdym pushu na `main`
+- **GitHub Actions** (`.github/workflows/deploy.yml`) co 2 godziny skanuje loty, a co 6 godzin (00, 06, 12, 18 UTC)
+  także ceny hoteli (ok. 4 min dłużej). Zużycie ok. 1200 z 2000 darmowych minut miesięcznie
+  dla repozytorium prywatnego; repozytorium publiczne ma minuty bez limitu, wtedy loty mogłyby iść co godzinę.
+  Harmonogram GitHuba bywa opóźniony o kilkanaście minut. Pełny skan rusza też po każdym pushu na `main`
   i ręcznie: Actions → „Skan i publikacja” → Run workflow) skanuje ceny, buduje stronę
   i wysyła ją przez FTP.
 - Dane trafiają do jednego pliku `data/lot-hunter.json` (~1,7 MB, ~0,3 MB po kompresji).
@@ -318,6 +321,18 @@ a inne API hoteli wymagają kont partnerskich albo są płatne.
 4. Limit 400 zapytań na skan (`HOTEL_MAX_CALLS`), 6 równoległych (Xotelo odpowiada w 3–8 s).
    Przy serii błędów krok hoteli się kończy, a skan lotów i publikacja idą dalej.
 
+**Ocena łączna lot + hotel** (`packageScore` w `shared/hotels.ts`):
+
+- typowy koszt wyjazdu na osobę = typowa cena lotów tam i z powrotem + typowa cena noclegu w mieście
+  × liczba nocy / 2 (pokój 2-os.); typowy nocleg to mediana ceny najtańszego z wybranych hoteli
+  ze wszystkich terminów, dla których mamy ceny,
+- rabat wyjazdu = 1 − (lot + pół pokoju) / typowy koszt; wynik 0–100 = 75% rabat (pełna skala przy 50%)
+  + 25% pozycja terminu lotu wśród terminów trasy,
+- ocena pojawia się, gdy miasto ma ceny z co najmniej 5 terminów z 2 różnych miesięcy
+  (żeby np. same grudniowe ceny nie zawyżały „typowej”); pokrycie rośnie z każdym skanem,
+- tani lot w drogim dla hoteli terminie (święta, wydarzenia) dostaje niską ocenę wyjazdu albo
+  ostrzeżenie „drożej niż zwykle”; sortowanie „najlepsze z hotelem” układa okazje według tej oceny.
+
 **Na stronie**: przy okazji widać ceny hoteli na ten termin (za pobyt i za noc, najtańszy serwis),
 link do hotelu w Booking.com z datami, ile sprawdzonych hoteli nie ma wolnych pokoi, oraz
 **koszt wyjazdu na osobę** = lot + połowa ceny pokoju 2-os. Gdy dla terminu nie ma jeszcze cen,
@@ -347,4 +362,4 @@ Ograniczenia: ceny bez opłat miejskich; Xotelo jest serwisem nieoficjalnym i mo
 | Hotele najpierw jako linki z dopasowanymi datami | działa od razu bez klucza API, a interfejs jest gotowy pod prawdziwe ceny |
 | Ceny hoteli z Xotelo, mapowanie miast sprawdzone ręcznie | jedyne darmowe źródło cen hoteli na konkretne daty; wyszukiwanie miast w Xotelo jest płatne |
 | Własna mapa SVG zamiast kafelków (Leaflet/MapLibre) | spójny ciemny styl, brak zależności od serwera map i limitów, mniejszy rozmiar |
-| Wersja statyczna + GitHub Actions zamiast serwera | hosting seohost (SH 1) nie uruchamia Node; silnik okazji działa w przeglądarce, skan co 6 h na GitHubie za darmo |
+| Wersja statyczna + GitHub Actions zamiast serwera | hosting seohost (SH 1) nie uruchamia Node; silnik okazji działa w przeglądarce, skan na GitHubie za darmo (loty co 2 h, hotele co 6 h) |

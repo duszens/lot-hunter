@@ -210,11 +210,16 @@ export function loadHotelData(today: string): HotelData | undefined {
         (stays[k] ??= []).push([idx, pln, r.provider] satisfies StayRate);
       }
     });
-    const cheapest = Object.values(stays)
-      .map((rs) => rs.flatMap((r) => (r[1] == null ? [] : [r[1]])))
-      .filter((xs) => xs.length)
-      .map((xs) => Math.min(...xs));
-    cities[l.geo] = { hotels, stays, typicalNightly: cheapest.length ? Math.round(median(cheapest)) : null };
+    const priced = Object.entries(stays).filter(([, rs]) => rs.some((r) => r[1] != null));
+    const cheapest = priced.map(([, rs]) => Math.min(...rs.flatMap((r) => (r[1] == null ? [] : [r[1]]))));
+    const months = new Set(priced.map(([k]) => k.slice(0, 7))).size;
+    cities[l.geo] = {
+      hotels,
+      stays,
+      typicalNightly: cheapest.length ? Math.round(median(cheapest)) : null,
+      samples: cheapest.length,
+      months,
+    };
   }
   return { updatedAt: new Date().toISOString(), cities };
 }
