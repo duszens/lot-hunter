@@ -1,7 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
-import { STATIC, fetchDeals, fetchMeta, fetchScan, startScan, type Deal, type Filters as F, type Meta } from './lib/api';
-import { ago, monthLabel, num } from './lib/format';
+import { Map as MapIcon, RefreshCw, Table2, X } from 'lucide-react';
+import {
+  STATIC,
+  fetchDeals,
+  fetchMeta,
+  fetchScan,
+  fetchWeekends,
+  startScan,
+  upcomingPeriods,
+  type Deal,
+  type Filters as F,
+  type Meta,
+  type WeekendGrid,
+} from './lib/api';
+import { useTrip } from './lib/trip';
+import { TripPanel } from './components/TripPanel';
+import { LongWeekends } from './components/LongWeekends';
+import { WeekendGridView } from './components/WeekendGridView';
+import { ago, monthIn, num } from './lib/format';
 import { Filters, Segmented } from './components/Filters';
 import { DealRow, dealDomId } from './components/DealRow';
 import { RouteMap } from './components/RouteMap';
@@ -12,40 +28,56 @@ const DEFAULTS: F = {
   minNights: 2,
   maxNights: 7,
   month: '',
+  period: '',
   countries: [],
+  dest: '',
   maxPrice: null,
   weekendOnly: false,
   mixAirports: true,
   minDiscount: 25,
+  maxLeave: null,
+  minTemp: null,
   sort: 'score',
 };
+
+const SORTS = ['score', 'price', 'date', 'discount', 'package', 'combo', 'full'] as const;
+const TRIP_TYPES = ['return', 'oneway', 'openjaw'] as const;
 
 function readUrl(): F {
   const p = new URLSearchParams(location.search);
   const n = (k: string, d: number) => (p.has(k) && Number.isFinite(Number(p.get(k))) ? Number(p.get(k)) : d);
   return {
     origins: p.get('z')?.split(',').filter(Boolean) ?? DEFAULTS.origins,
-    tripType: p.get('typ') === 'oneway' ? 'oneway' : 'return',
+    tripType: TRIP_TYPES.find((t) => t === p.get('typ')) ?? 'return',
     minNights: n('od', DEFAULTS.minNights),
     maxNights: n('do', DEFAULTS.maxNights),
     month: p.get('m') ?? '',
+    period: p.get('okres') ?? '',
     countries: p.get('kraj')?.split(',').filter(Boolean) ?? [],
+    dest: p.get('cel') ?? '',
     maxPrice: p.has('max') ? n('max', 0) || null : null,
     weekendOnly: p.get('weekend') === '1',
     mixAirports: p.get('mix') !== '0',
     minDiscount: n('rabat', DEFAULTS.minDiscount),
-    sort: (['score', 'price', 'date', 'discount', 'package', 'combo'] as const).find((s) => s === p.get('sort')) ?? 'score',
+    maxLeave: p.has('urlop') ? n('urlop', 0) : null,
+    minTemp: p.has('temp') ? n('temp', 20) : null,
+    sort: SORTS.find((s) => s === p.get('sort')) ?? 'score',
   };
 }
 
-function writeUrl(f: F) {
+function writeUrl(f: F, view: View) {
   const p = new URLSearchParams();
+  if (view === 'weekends') p.set('widok', 'weekendy');
   if (f.origins.join() !== DEFAULTS.origins.join()) p.set('z', f.origins.join(','));
   if (f.tripType !== 'return') p.set('typ', f.tripType);
   if (f.minNights !== DEFAULTS.minNights) p.set('od', String(f.minNights));
   if (f.maxNights !== DEFAULTS.maxNights) p.set('do', String(f.maxNights));
   if (f.month) p.set('m', f.month);
+  if (f.period) p.set('okres', f.period);
   if (f.countries.length) p.set('kraj', f.countries.join(','));
+  if (f.dest) p.set('cel', f.dest);
+  if (f.maxLeave != null) p.set('urlop', String(f.maxLeave));
+  if (f.minTemp != null) p.set('temp', String(f.minTemp));
   if (f.maxPrice) p.set('max', String(f.maxPrice));
   if (f.weekendOnly) p.set('weekend', '1');
   if (!f.mixAirports) p.set('mix', '0');
@@ -61,6 +93,8 @@ const plural = (n: number, one: string, few: string, many: string) => {
   const t = n % 100;
   return l >= 2 && l <= 4 && (t < 12 || t > 14) ? few : many;
 };
+
+type View = 'map' | 'weekends';
 
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -78,6 +112,15 @@ export default function App() {
   const [progress, setProgress] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
   const [animate, setAnimate] = useState(() => !reduceMotion());
+  const [view, setView] = useState<View>(() => (new URLSearchParams(location.search).get('widok') === 'weekendy' ? 'weekends' : 'map'));
+  const [grid, setGrid] = useState<WeekendGrid | null>(null);
+  // link do konkretnej okazji: ?okazja=<id>
+  const [pending, setPending] = useState<{ id: string; tried: boolean } | null>(() => {
+    const id = new URLSearchParams(location.search).get('okazja');
+    return id ? { id, tried: false } : null;
+  });
+  const { prefs, setPrefs, settings } = useTrip(meta?.origins);
+  const periods = useMemo(() => upcomingPeriods(meta?.horizonDays ?? 180), [meta?.horizonDays]);
 
   const loadMeta = useCallback(
     () =>
@@ -95,10 +138,10 @@ export default function App() {
   }, [loadMeta]);
 
   useEffect(() => {
-    writeUrl(filters);
+    writeUrl(filters, view);
     const ac = new AbortController();
     setLoading(true);
-    fetchDeals(filters, ac.signal)
+    fetchDeals(filters, settings, ac.signal)
       .then((r) => {
         setDeals(r.deals);
         setCandidates(r.candidates);
@@ -112,7 +155,45 @@ export default function App() {
         if (!ac.signal.aborted) setLoading(false);
       });
     return () => ac.abort();
-  }, [filters, reloadKey]);
+  }, [filters, reloadKey, settings, view]);
+
+  // otwarcie okazji z linku: jeśli nie ma jej na liście, zawężamy filtry do jej kierunku i miesiąca
+  useEffect(() => {
+    if (!pending || !loaded || loading) return;
+    const hit = deals.find((d) => d.id === pending.id);
+    if (hit) {
+      setPending(null);
+      setOpenId(hit.id);
+      requestAnimationFrame(() => document.getElementById(dealDomId(hit.id))?.scrollIntoView({ block: 'start' }));
+      return;
+    }
+    if (pending.tried) {
+      setPending(null);
+      return;
+    }
+    const [type, route, out] = pending.id.split(':');
+    const dest = route?.split('-')[1]?.split('/')[0];
+    setPending({ ...pending, tried: true });
+    if (dest && out) {
+      setFilters({
+        ...DEFAULTS,
+        tripType: TRIP_TYPES.find((t) => t === type) ?? 'return',
+        dest,
+        month: out.slice(0, 7),
+        minNights: 1,
+        maxNights: 21,
+        minDiscount: -100,
+      });
+    }
+  }, [pending, loaded, loading, deals]);
+
+  useEffect(() => {
+    if (view !== 'weekends') return;
+    setGrid(null);
+    fetchWeekends(filters).then(setGrid).catch((e: Error) => setError(e.message));
+    // siatka zależy tylko od lotnisk, powrotu na drugie lotnisko i kraju
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, filters.origins.join(), filters.mixAirports, filters.countries.join(), reloadKey]);
 
   // animacja punktów na mapie tylko przy pierwszym pokazaniu
   useEffect(() => {
@@ -160,6 +241,10 @@ export default function App() {
   };
 
   const originMode = filters.origins.length > 1 ? 'both' : filters.origins[0];
+  const activePeriod = filters.period ? periods.find((w) => w.id === filters.period) : undefined;
+  const destName = filters.dest ? (meta?.destinations.find((x) => x.code === filters.dest)?.city ?? filters.dest) : '';
+  const [labels, setLabels] = useState<'price' | 'temp'>('price');
+  const tempMonthYm = (activePeriod?.start ?? (filters.month ? `${filters.month}-15` : new Date().toISOString())).slice(0, 7);
   const noData = meta && meta.fareCount === 0;
   const destWithDeals = new Set(deals.map((d) => d.destination.code)).size;
 
@@ -231,18 +316,52 @@ export default function App() {
             <h1 id="map-title" className="text-[26px] font-extrabold leading-tight tracking-tight text-ink">
               Gdzie polecieć taniej niż zwykle
             </h1>
-            {meta && meta.destinations.length > 0 && (
-              <p className="text-[15px] text-muted">
-                <span className="font-semibold text-cyan">{destWithDeals}</span> z {meta.destinations.length}{' '}
-                kierunków ma teraz okazje
-              </p>
-            )}
+            <div className="flex items-center gap-3">
+              {meta && meta.destinations.length > 0 && view === 'map' && (
+                <p className="hidden text-[15px] text-muted xl:block">
+                  <span className="font-semibold text-cyan">{destWithDeals}</span> z {meta.destinations.length} kierunków ma
+                  okazje
+                </p>
+              )}
+              <Segmented
+                label="Widok"
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: 'map', label: <span className="flex items-center gap-1.5"><MapIcon size={14} aria-hidden="true" />Mapa</span> },
+                  { value: 'weekends', label: <span className="flex items-center gap-1.5"><Table2 size={14} aria-hidden="true" />Weekendy</span> },
+                ]}
+              />
+            </div>
           </div>
 
           <div className="mt-3 h-[min(80vw,30rem)] w-full lg:h-auto lg:min-h-0 lg:flex-1">
             <div className="size-full">
-              {meta && loaded ? (
+              {view === 'weekends' ? (
+                <WeekendGridView
+                  grid={grid}
+                  onPick={(dest, cell) => {
+                    setFilters({
+                      ...filters,
+                      tripType: 'return',
+                      dest,
+                      period: '',
+                      month: cell.out.slice(0, 7),
+                      weekendOnly: true,
+                      minNights: 1,
+                      maxNights: 4,
+                      minDiscount: -100,
+                      sort: 'date',
+                    });
+                    if (window.matchMedia('(max-width: 1023px)').matches) {
+                      document.getElementById('list-title')?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth' });
+                    }
+                  }}
+                />
+              ) : meta && loaded ? (
                 <RouteMap
+                  labels={labels}
+                  tempMonth={Number(tempMonthYm.slice(5, 7)) - 1}
                   origins={meta.origins}
                   destinations={meta.destinations}
                   deals={deals}
@@ -258,7 +377,14 @@ export default function App() {
             </div>
           </div>
 
-          <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-muted" aria-label="Legenda mapy">
+          {view === 'weekends' ? (
+            <p className="mt-2 text-[13px] text-muted">
+              Najtańszy wyjazd w każdy weekend: wylot czw–sob, powrót nd–pn. Im bardziej zielone tło, tym taniej niż zwykle;
+              daty w kolorze bursztynowym to długie weekendy ze świętem. Kliknij cenę, żeby zobaczyć szczegóły.
+            </p>
+          ) : (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+          <ul className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-muted" aria-label="Legenda mapy">
             <li className="flex items-center gap-1.5">
               <span className="size-2.5 rounded-full bg-cyan" aria-hidden="true" /> okazja, większy punkt to większy rabat
             </li>
@@ -268,8 +394,23 @@ export default function App() {
             <li className="flex items-center gap-1.5">
               <span className="h-[3px] w-4 rounded bg-magenta" aria-hidden="true" /> wybrana trasa
             </li>
-            <li className="hidden sm:block">kółko myszy lub +/− przybliża, przeciąganie przesuwa</li>
+            <li className="hidden 2xl:block">kółko myszy lub +/− przybliża, przeciąganie przesuwa</li>
           </ul>
+          <div className="flex items-center gap-2 text-[13px] text-muted">
+            {labels === 'temp' && <span>średnia temp. w dzień {monthIn(tempMonthYm).replace(/ \d{4}$/, '')}</span>}
+            Podpisy:
+            <Segmented
+              label="Podpisy na mapie"
+              value={labels}
+              onChange={setLabels}
+              options={[
+                { value: 'price', label: <span className="text-[13px]">cena</span> },
+                { value: 'temp', label: <span className="text-[13px]">pogoda</span> },
+              ]}
+            />
+          </div>
+          </div>
+          )}
         </section>
 
         {/* Lista */}
@@ -278,12 +419,44 @@ export default function App() {
             <Filters meta={meta} value={filters} onChange={setFilters} />
           </div>
 
+          <div className="space-y-3 border-b border-line px-4 py-3 sm:px-5">
+            {filters.tripType !== 'oneway' && (
+              <LongWeekends
+                periods={periods}
+                value={filters.period}
+                onChange={(id) => setFilters({ ...filters, period: id, month: '', sort: id ? 'price' : filters.sort === 'price' ? 'score' : filters.sort })}
+              />
+            )}
+            {meta && <TripPanel prefs={prefs} onChange={setPrefs} origins={meta.origins} />}
+          </div>
+
+          {(filters.dest || activePeriod) && (
+            <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 text-[14px] sm:px-5">
+              {activePeriod && (
+                <span className="text-ink-2">
+                  {activePeriod.name}: wyloty {activePeriod.start.slice(8)}.{activePeriod.start.slice(5, 7)} lub dzień wcześniej, powrót
+                  najpóźniej {activePeriod.end.slice(8)}.{activePeriod.end.slice(5, 7)}, wszystkie ceny (bez progu rabatu).
+                </span>
+              )}
+              {filters.dest && (
+                <button
+                  type="button"
+                  onClick={() => setFilters({ ...filters, dest: '' })}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-cyan-dim px-2.5 py-0.5 font-semibold text-ink hover:border-cyan"
+                >
+                  Kierunek: {destName}
+                  <X size={13} aria-label="usuń" />
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="flex items-baseline justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
             <h2 id="list-title" className="text-[17px] font-bold text-ink" aria-live="polite">
               {loading && !deals.length
                 ? 'Szukam okazji'
                 : `${deals.length} ${plural(deals.length, 'okazja', 'okazje', 'okazji')}`}
-              {filters.month && <span className="font-normal text-muted"> w {monthLabel(filters.month)}</span>}
+              {filters.month && <span className="font-normal text-muted"> {monthIn(filters.month)}</span>}
               {!loading && candidates > 0 && (
                 <span className="ml-2 text-[13px] font-normal text-muted">z {num(candidates)} terminów</span>
               )}
@@ -301,6 +474,7 @@ export default function App() {
                 <option value="date">najbliższy termin</option>
                 <option value="combo">najlepsze z hotelem</option>
                 <option value="package">najtaniej z hotelem</option>
+                <option value="full">najniższy koszt całkowity</option>
               </select>
             </label>
           </div>

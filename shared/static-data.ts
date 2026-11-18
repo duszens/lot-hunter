@@ -4,6 +4,7 @@
  * Loty zapisane są jako krotki, żeby plik był mały.
  */
 import { buildCalendars, type Airport, type Dataset, type Fare } from './engine.ts';
+import { addDays, diffDays } from './dates.ts';
 import { ryanairOneWayLink } from './links.ts';
 import type { HotelData } from './hotels.ts';
 
@@ -39,12 +40,28 @@ export interface Meta {
   lastScan: { finishedAt: string; fares: number; routes: number } | null;
   scan: ScanState;
   horizonDays: number;
+  /** Okazje z kartą udostępniania (o/<slug>.html) — slugi z shared/share.ts. */
+  shared?: string[];
 }
 
 /** [nazwa, miasto, kraj, kod kraju, lat, lon] */
 type AirportTuple = [string, string, string, string, number | null, number | null];
-/** [data, cena, poprzednia cena, wylot, przylot, indeks dostawcy, przewoźnik, link (null = domyślny)] */
-type FareTuple = [string, number, number | null, string | null, string | null, number, string | null, string | null];
+/**
+ * [data, cena, poprzednia cena, wylot, przylot, indeks dostawcy, przewoźnik, link (null = domyślny),
+ *  najniższa widziana cena (null = równa obecnej lub brak), ile dni temu pierwsza obserwacja]
+ */
+type FareTuple = [
+  string,
+  number,
+  number | null,
+  string | null,
+  string | null,
+  number,
+  string | null,
+  string | null,
+  (number | null)?,
+  (number | null)?,
+];
 
 export interface StaticFile {
   version: 1;
@@ -61,6 +78,7 @@ const defaultLink = (provider: string, o: string, d: string, date: string) =>
   provider === 'ryanair' ? ryanairOneWayLink(o, d, date) : null;
 
 export function encodeStatic(data: Dataset, meta: Meta): StaticFile {
+  const genDay = new Date().toISOString().slice(0, 10);
   const providers: string[] = [];
   const providerIdx = (p: string) => {
     const i = providers.indexOf(p);
@@ -80,6 +98,8 @@ export function encodeStatic(data: Dataset, meta: Meta): StaticFile {
         providerIdx(f.provider),
         f.carrier,
         f.link === defaultLink(f.provider, o, d, f.date) ? null : f.link,
+        f.minSeen != null && f.minSeen < f.price ? f.minSeen : null,
+        f.firstSeen ? diffDays(f.firstSeen, genDay) : null,
       ]);
   }
   const airports: StaticFile['airports'] = {};
@@ -106,7 +126,8 @@ export function decodeStatic(file: StaticFile, today: string): Dataset {
   const fares: Fare[] = [];
   for (const [key, rows] of Object.entries(file.routes)) {
     const [origin, dest] = key.split('-');
-    for (const [date, price, prevPrice, depTime, arrTime, p, carrier, link] of rows) {
+    const genDay = file.generatedAt.slice(0, 10);
+    for (const [date, price, prevPrice, depTime, arrTime, p, carrier, link, minSeen, ago] of rows) {
       const provider = file.providers[p];
       fares.push({
         provider,
@@ -119,6 +140,8 @@ export function decodeStatic(file: StaticFile, today: string): Dataset {
         arrTime,
         carrier,
         link: link ?? defaultLink(provider, origin, dest, date),
+        minSeen: minSeen ?? price,
+        firstSeen: ago == null ? null : addDays(genDay, -ago),
       });
     }
   }

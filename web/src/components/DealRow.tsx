@@ -1,10 +1,75 @@
 import { useEffect, useState } from 'react';
-import { BedDouble, Star, TrendingDown } from 'lucide-react';
-import { fetchRoute, type Deal, type DealHotel, type Leg, type RouteCalendar } from '../lib/api';
+import { BedDouble, CalendarDays, Check, CloudRain, Share2, Star, Sun, TrendingDown, Wallet } from 'lucide-react';
+import { fetchRoute, sharedSlugs, type Deal, type DealHotel, type Leg, type RouteCalendar } from '../lib/api';
+import { shareSlug } from '../../../shared/share';
 import { dayShort, flagEmoji, money, nightsLabel, pct, tierLabel, time } from '../lib/format';
+import { diffDays } from '../../../shared/dates';
 import { PriceChart } from './PriceChart';
 
 export const dealDomId = (id: string) => `deal-${id.replace(/[^a-z0-9]/gi, '-')}`;
+
+const MONTHS_LOC = ['styczniu', 'lutym', 'marcu', 'kwietniu', 'maju', 'czerwcu', 'lipcu', 'sierpniu', 'wrześniu', 'październiku', 'listopadzie', 'grudniu'];
+const daysLabel = (n: number) => (n === 1 ? '1 dzień' : `${n} dni`);
+const leaveText = (n: number) => (n === 0 ? 'bez urlopu' : n === 1 ? '1 dzień urlopu' : `${n} dni urlopu`);
+
+/**
+ * Kupić teraz czy czekać? Oparte na historii cen tych konkretnych lotów (od kiedy je obserwujemy)
+ * i odległości do wylotu — bez zgadywania przyszłości.
+ */
+function priceAdvice(d: Deal): { tone: 'good' | 'wait' | 'info'; text: string } {
+  const legs = [d.outbound, ...(d.inbound ? [d.inbound] : [])];
+  const minSeen = legs.reduce((s, l) => s + (l.minSeen ?? l.price), 0);
+  const firsts = legs.map((l) => l.firstSeen).filter((x): x is string => Boolean(x)).sort();
+  const today = new Date().toISOString().slice(0, 10);
+  const watched = firsts.length ? diffDays(firsts[0], today) : 0;
+  const toDeparture = diffDays(today, d.outbound.date);
+  if (minSeen < d.price - 5) {
+    return {
+      tone: 'wait',
+      text: `Te loty były już tańsze: ${money(minSeen)} (teraz ${money(d.price)}). Cena może jeszcze spaść, ale nie musi.`,
+    };
+  }
+  if (toDeparture <= 21) {
+    return { tone: 'good', text: `Do wylotu ${daysLabel(toDeparture)} — bliżej wylotu ceny tanich linii zwykle rosną.` };
+  }
+  if (watched >= 3) {
+    return { tone: 'good', text: `Najniższa cena tych lotów, odkąd je obserwujemy (${daysLabel(watched)}).` };
+  }
+  return { tone: 'info', text: 'Obserwujemy te loty od niedawna — historia cen będzie dokładniejsza za kilka dni.' };
+}
+
+function ShareButton({ deal: d }: { deal: Deal }) {
+  const [done, setDone] = useState(false);
+  const share = async () => {
+    // strona z podglądem (obrazek z trasą) dla najlepszych okazji, dla pozostałych zwykły link
+    const slug = shareSlug(d.id);
+    const url = new URL(location.href);
+    url.search = '';
+    if (sharedSlugs.has(slug)) url.pathname = `${url.pathname.replace(/[^/]*$/, '')}o/${slug}.html`;
+    else url.searchParams.set('okazja', d.id);
+    const text = `${d.destination.city}: ${money(d.price)} ${d.inbound ? 'tam i z powrotem' : 'w jedną stronę'} (−${pct(d.discount)})`;
+    try {
+      if (navigator.share) await navigator.share({ title: 'Lot Hunter', text, url: url.toString() });
+      else {
+        await navigator.clipboard.writeText(`${text} ${url}`);
+        setDone(true);
+        setTimeout(() => setDone(false), 2000);
+      }
+    } catch {
+      // anulowane udostępnianie
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={share}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-line-2 px-3 py-2 text-[15px] font-semibold text-ink-2 hover:border-cyan hover:text-ink"
+    >
+      {done ? <Check size={15} className="text-green" aria-hidden="true" /> : <Share2 size={15} aria-hidden="true" />}
+      {done ? 'Skopiowano link' : 'Udostępnij'}
+    </button>
+  );
+}
 
 function LegLine({ leg, label }: { leg: Leg; label: string }) {
   const dep = time(leg.depTime);
@@ -147,6 +212,82 @@ function HotelSection({ deal: d, hotel: h }: { deal: Deal; hotel: DealHotel | nu
   );
 }
 
+const extrasFor = (d: Deal) => (d.cost ? d.cost.bags + d.cost.transfer : 0);
+
+/** Kupić czy czekać, dni wolne i urlop, pogoda, pełny koszt. */
+function DealFacts({ deal: d }: { deal: Deal }) {
+  const advice = priceAdvice(d);
+  const c = d.cost;
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="space-y-2 rounded-lg border border-line p-3 text-[14px]">
+        <p className="flex items-start gap-2">
+          <TrendingDown
+            size={15}
+            className={`mt-0.5 shrink-0 ${advice.tone === 'good' ? 'text-green' : advice.tone === 'wait' ? 'text-amber' : 'text-muted'}`}
+            aria-hidden="true"
+          />
+          <span className="text-ink-2">
+            <span className="font-semibold text-ink">Kupić teraz? </span>
+            {advice.text}
+          </span>
+        </p>
+        {d.leave && (
+          <p className="flex items-start gap-2 text-ink-2">
+            <CalendarDays size={15} className="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+            <span>
+              {d.leave.daysAway} dni poza domem, <span className="font-semibold text-ink">{leaveText(d.leave.leave)}</span>
+              {d.leave.holidays.length > 0 && <> (w tym: {d.leave.holidays.join(', ')})</>}
+              {d.leave.leave > 0 && Number((d.outbound.depTime ?? '').slice(11, 13)) >= 17 && <>; wylot po pracy</>}.
+            </span>
+          </p>
+        )}
+        {d.weather && (
+          <p className="flex items-start gap-2 text-ink-2">
+            <Sun size={15} className="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+            <span>
+              W {MONTHS_LOC[d.weather.month]} zwykle <span className="font-semibold text-ink">{Math.round(d.weather.tmax)}°C</span> w
+              dzień, {d.weather.rainDays} dni z deszczem w miesiącu.
+            </span>
+          </p>
+        )}
+      </div>
+
+      {c && (
+        <div className="rounded-lg border border-line p-3 text-[14px]">
+          <p className="mb-1.5 flex items-center gap-2 font-semibold text-ink">
+            <Wallet size={15} className="text-muted" aria-hidden="true" /> Koszt na osobę
+          </p>
+          <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 text-ink-2">
+            <dt>Loty</dt>
+            <dd className="text-right tabular-nums">{money(c.flights)}</dd>
+            {c.bags > 0 && (
+              <>
+                <dt>Bagaż (ok.)</dt>
+                <dd className="text-right tabular-nums">{money(c.bags)}</dd>
+              </>
+            )}
+            {c.transfer > 0 && (
+              <>
+                <dt>Dojazd na lotnisko i z lotniska (ok.)</dt>
+                <dd className="text-right tabular-nums">{money(c.transfer)}</dd>
+              </>
+            )}
+            {c.hotel != null && (
+              <>
+                <dt>Nocleg{d.hotel?.exact ? '' : ' (ok.)'}</dt>
+                <dd className="text-right tabular-nums">{money(c.hotel)}</dd>
+              </>
+            )}
+            <dt className="mt-1 border-t border-line pt-1 font-semibold text-ink">Razem</dt>
+            <dd className="mt-1 border-t border-line pt-1 text-right font-bold text-ink tabular-nums">{money(c.total)}</dd>
+          </dl>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function DealRow({
   deal,
   open,
@@ -164,13 +305,14 @@ export function DealRow({
   const [err, setErr] = useState<string | null>(null);
   const d = deal;
   const backCode = d.returnTo?.code;
+  const backFrom = d.returnFrom?.code;
 
   useEffect(() => {
     if (!open || cal) return;
-    fetchRoute(d.origin.code, d.destination.code, backCode)
+    fetchRoute(d.origin.code, d.destination.code, backCode, backFrom)
       .then(setCal)
       .catch((e: Error) => setErr(e.message));
-  }, [open, cal, d.origin.code, d.destination.code, backCode]);
+  }, [open, cal, d.origin.code, d.destination.code, backCode, backFrom]);
 
   const domId = dealDomId(d.id);
   const otherAirport = d.returnTo && d.returnTo.code !== d.origin.code;
@@ -198,9 +340,15 @@ export function DealRow({
 
         <span className="min-w-0">
           <span className="flex items-baseline gap-2">
-            <span className="truncate text-[19px] font-bold leading-tight text-ink">{d.destination.city}</span>
+            <span className="truncate text-[19px] font-bold leading-tight text-ink">
+              {d.destination.city}
+              {d.returnFrom && d.returnFrom.city !== d.destination.city && (
+                <span className="font-semibold text-ink-2"> → {d.returnFrom.city}</span>
+              )}
+            </span>
             <span className="text-sm" aria-hidden="true">
               {flagEmoji(d.destination.countryCode)}
+              {d.returnFrom && d.returnFrom.countryCode !== d.destination.countryCode && flagEmoji(d.returnFrom.countryCode)}
             </span>
           </span>
           {/* flex-wrap: na wąskim ekranie liczba nocy przechodzi do nowej linii zamiast nachodzić na cenę */}
@@ -223,15 +371,43 @@ export function DealRow({
             )}
             {d.outbound.carrier && <span>, {d.outbound.carrier}</span>}
           </span>
+          {(d.leave || d.weather) && (
+            <span className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[13px] text-ink-2">
+              {d.leave && (
+                <span className="inline-flex items-center gap-1">
+                  <CalendarDays size={13} className="text-muted" aria-hidden="true" />
+                  {d.leave.daysAway} dni, <span className={d.leave.leave === 0 ? 'font-semibold text-ink' : ''}>{leaveText(d.leave.leave)}</span>
+                </span>
+              )}
+              {d.weather && (
+                <span className="inline-flex items-center gap-1" title={`Średnio w ${MONTHS_LOC[d.weather.month]}: ${d.weather.tmax}°C w dzień, ${d.weather.rainDays} dni z deszczem w miesiącu`}>
+                  {d.weather.rainDays >= 12 ? (
+                    <CloudRain size={13} className="text-muted" aria-hidden="true" />
+                  ) : (
+                    <Sun size={13} className="text-muted" aria-hidden="true" />
+                  )}
+                  {Math.round(d.weather.tmax)}°C
+                </span>
+              )}
+            </span>
+          )}
           {d.hotel && (
             <span className="mt-0.5 flex items-center gap-1.5 text-[13px] text-ink-2">
               <BedDouble size={13} className="shrink-0 text-muted" aria-hidden="true" />
               <span className="truncate">
-                z hotelem {d.hotel.exact ? '' : 'ok. '}
-                <span className="font-semibold tabular-nums text-ink">{money(d.hotel.perPerson)}</span> na osobę
+                {extrasFor(d) ? 'z hotelem, bagażem i dojazdem' : 'z hotelem'} {d.hotel.exact ? '' : 'ok. '}
+                <span className="font-semibold tabular-nums text-ink">{money(d.cost?.total ?? d.hotel.perPerson)}</span> na osobę
                 {d.hotel.discount != null && d.hotel.discount >= 0.05 && (
                   <span className="ml-1.5 font-semibold text-green tabular-nums">−{pct(d.hotel.discount)}</span>
                 )}
+              </span>
+            </span>
+          )}
+          {!d.hotel && d.cost && extrasFor(d) > 0 && (
+            <span className="mt-0.5 flex items-center gap-1.5 text-[13px] text-ink-2">
+              <Wallet size={13} className="shrink-0 text-muted" aria-hidden="true" />
+              <span className="truncate">
+                z bagażem i dojazdem <span className="font-semibold tabular-nums text-ink">{money(d.cost.total)}</span> na osobę
               </span>
             </span>
           )}
@@ -262,7 +438,16 @@ export function DealRow({
               {tierLabel[d.tier]}: {pct(d.discount)} taniej niż typowa cena tej trasy ({money(d.typicalPrice)})
               {d.distanceKm ? `, ${d.distanceKm.toLocaleString('pl-PL')} km` : ''}.
             </p>
+            {d.returnFrom && (
+              <p className="text-[13px] text-ink-2">
+                Objazdówka: przylot do <span className="font-semibold text-ink">{d.destination.city}</span>, powrót z{' '}
+                <span className="font-semibold text-ink">{d.returnFrom.city}</span>
+                {d.overlandKm ? ` — ${d.overlandKm.toLocaleString('pl-PL')} km między miastami (pociąg, autobus lub auto we własnym zakresie)` : ''}.
+              </p>
+            )}
           </div>
+
+          <DealFacts deal={d} />
 
           <div className="grid gap-5 sm:grid-cols-2">
             {err && <p className="text-sm text-muted">Nie udało się wczytać kalendarza cen: {err}</p>}
@@ -277,7 +462,7 @@ export function DealRow({
                 />
                 {d.inbound && (
                   <PriceChart
-                    title={`${d.destination.code} – ${d.returnTo?.code ?? d.origin.code}`}
+                    title={`${d.returnFrom?.code ?? d.destination.code} – ${d.returnTo?.code ?? d.origin.code}`}
                     prices={cal.inbound.prices}
                     typical={cal.inbound.typical}
                     selected={d.inbound.date}
@@ -310,7 +495,8 @@ export function DealRow({
                 Zarezerwuj powrót
               </a>
             )}
-            <span className="text-[13px] text-muted">Cena za osobę, bez bagażu rejestrowanego.</span>
+            <ShareButton deal={d} />
+            <span className="text-[13px] text-muted">Cena lotów za osobę, bez bagażu.</span>
           </div>
         </div>
       )}

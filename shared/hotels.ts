@@ -63,7 +63,7 @@ export interface DealHotel {
   soldOut: number;
   /** Najtańszy hotel za cały pobyt (pokój 2-os.). */
   stayTotal: number;
-  /** Lot + połowa ceny pokoju 2-os. — koszt wyjazdu na osobę. */
+  /** Lot + udział w pokoju 2-os. — koszt wyjazdu na osobę. */
   perPerson: number;
   /** Typowy koszt wyjazdu na osobę: typowa cena lotów + typowy nocleg w mieście (null = za mało danych). */
   typicalPerPerson: number | null;
@@ -106,6 +106,7 @@ export function hotelsForStay(
   city: string,
   stay: { checkIn: string; checkOut: string; nights: number } | null,
   flight: { price: number; typical: number; percentile: number },
+  people = 2,
 ): DealHotel | null {
   if (!data || !stay || stay.nights < 1) return null;
   const geo = HOTEL_GEO[destCode];
@@ -113,12 +114,14 @@ export function hotelsForStay(
   if (!c) return null;
   const rates = c.stays[stayKey(stay.checkIn, stay.checkOut)];
   const base = { checkIn: stay.checkIn, checkOut: stay.checkOut, nights: stay.nights };
+  // udział jednej osoby w pokojach 2-os.: 1 osoba = cały pokój, 3 osoby = 2 pokoje na 3
+  const share = Math.ceil(Math.max(1, people) / 2) / Math.max(1, people);
   const typicalPerPerson =
     c.typicalNightly && (c.samples ?? 0) >= MIN_HOTEL_SAMPLES && (c.months ?? 0) >= MIN_HOTEL_MONTHS
-      ? Math.round(flight.typical + (c.typicalNightly * stay.nights) / 2)
+      ? Math.round(flight.typical + c.typicalNightly * stay.nights * share)
       : null;
   const rate = (stayTotal: number) => {
-    const perPerson = Math.round(flight.price + stayTotal / 2);
+    const perPerson = Math.round(flight.price + stayTotal * share);
     const discount = typicalPerPerson ? Math.round((1 - perPerson / typicalPerPerson) * 1000) / 1000 : null;
     return {
       stayTotal,

@@ -13,6 +13,10 @@ import { loadDataset } from './deals.ts';
 import { buildMeta } from './meta.ts';
 import { lastScan, runScan, scanState } from './scanner.ts';
 import { encodeStatic } from '../../shared/static-data.ts';
+import { findDeals } from '../../shared/engine.ts';
+import { todayPL } from './dates.ts';
+import { config } from './config.ts';
+import { writeShareCards } from './share.ts';
 
 const outIdx = process.argv.indexOf('--out');
 const outDir = resolve(outIdx > 0 ? process.argv[outIdx + 1] : resolve(ROOT, 'web/dist'), 'data');
@@ -34,7 +38,33 @@ if (!meta.fareCount || !last) {
   process.exit(1);
 }
 
-const file = encodeStatic(loadDataset(), meta);
+const dataset = loadDataset();
+
+// karty udostępniania dla najlepszych okazji (domyślne filtry strony) i obrazek strony głównej
+const SITE_URL = (process.env.SITE_URL || 'https://lot-hunter.xyz').replace(/\/$/, '');
+const today = todayPL();
+const base = {
+  origins: config.origins,
+  tripType: 'return' as const,
+  minNights: 2,
+  maxNights: 7,
+  mixAirports: true,
+  minDiscount: 0.25,
+  perRoute: 3,
+  sort: 'score' as const,
+  limit: 120,
+};
+const top = findDeals(dataset, base, today).deals;
+const cards = [...top.slice(0, 30), ...findDeals(dataset, { ...base, tripType: 'openjaw' }, today).deals.slice(0, 5)];
+try {
+  const t0 = Date.now();
+  meta.shared = writeShareCards(resolve(outDir, '..'), cards, top, dataset.airports, config.origins, SITE_URL);
+  console.log(`✔ Karty udostępniania: ${meta.shared.length} w ${Date.now() - t0} ms`);
+} catch (e) {
+  console.error(`✖ Karty udostępniania: ${(e as Error).message}`);
+}
+
+const file = encodeStatic(dataset, meta);
 const json = JSON.stringify(file);
 mkdirSync(outDir, { recursive: true });
 const target = resolve(outDir, 'lot-hunter.json');

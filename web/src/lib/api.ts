@@ -4,28 +4,48 @@
  * - statyczny (VITE_STATIC=1, hosting FTP): jeden plik data/lot-hunter.json wygenerowany
  *   przez GitHub Actions, a okazje liczy w przeglądarce ten sam silnik co serwer.
  */
-import { findDeals, routeCalendar, type Dataset, type DealQuery, type Deal, type RouteCalendar } from '../../../shared/engine';
+import {
+  findDeals,
+  routeCalendar,
+  weekendGrid,
+  type Dataset,
+  type DealQuery,
+  type Deal,
+  type RouteCalendar,
+  type TripType,
+  type WeekendGrid,
+} from '../../../shared/engine';
 import { decodeStatic, type Meta, type ScanState, type StaticFile } from '../../../shared/static-data';
-import { todayPL } from '../../../shared/dates';
+import { addDays, todayPL } from '../../../shared/dates';
+import { longWeekends, type LongWeekend } from '../../../shared/holidays';
+import type { TripSettings } from '../../../shared/trip';
 
-export type { AirportRef, Deal, Leg, RouteCalendar } from '../../../shared/engine';
+export type { AirportRef, Deal, Leg, RouteCalendar, TripType, WeekendCell, WeekendGrid, Weather } from '../../../shared/engine';
 export type { DealHotel, HotelOffer } from '../../../shared/hotels';
 export type { GeoAirport, Meta, ScanState } from '../../../shared/static-data';
+export type { LongWeekend } from '../../../shared/holidays';
+export type { TripSettings } from '../../../shared/trip';
 
 export const STATIC = import.meta.env.VITE_STATIC === '1';
 
 export interface Filters {
   origins: string[];
-  tripType: 'return' | 'oneway';
+  tripType: TripType;
   minNights: number;
   maxNights: number;
   month: string; // YYYY-MM lub ''
+  /** Długi weekend (id z longWeekends: "start_end") — zastępuje miesiąc i liczbę nocy. */
+  period: string;
   countries: string[];
+  /** Jeden kierunek (kod IATA) albo ''. */
+  dest: string;
   maxPrice: number | null;
   weekendOnly: boolean;
   mixAirports: boolean;
   minDiscount: number;
-  sort: 'score' | 'price' | 'date' | 'discount' | 'package' | 'combo';
+  maxLeave: number | null;
+  minTemp: number | null;
+  sort: 'score' | 'price' | 'date' | 'discount' | 'package' | 'combo' | 'full';
 }
 
 type DealsResult = { deals: Deal[]; candidates: number; tookMs: number };
@@ -45,25 +65,77 @@ const monthRange = (month: string) => {
   return { dateFrom: `${month}-01`, dateTo: `${month}-${String(last).padStart(2, '0')}` };
 };
 
-export function dealsParams(f: Filters) {
+/** Długie weekendy na najbliższe pół roku (liczone lokalnie z kalendarza świąt). */
+export const upcomingPeriods = (horizonDays = 180): LongWeekend[] => {
+  const today = todayPL();
+  return longWeekends(addDays(today, 1), addDays(today, horizonDays)).filter((w) => w.start > today);
+};
+
+/**
+ * Zapytanie do silnika: filtry ze strony + ustawienia wyjazdu.
+ * Długi weekend: wylot dzień przed pierwszym dniem wolnym lub w pierwszy dzień, powrót w ostatni
+ * albo przedostatni; wszystkie terminy (bez progu rabatu), najtańsze na górze.
+ */
+export function toQuery(f: Filters, origins: string[], trip?: TripSettings): DealQuery {
+  const allowed = f.origins.filter((o) => origins.includes(o));
+  const minNights = Math.min(30, Math.max(1, Math.round(f.minNights)));
+  const period = f.period ? upcomingPeriods(400).find((w) => w.id === f.period) : undefined;
+  const base: DealQuery = {
+    origins: allowed.length ? allowed : origins,
+    tripType: f.tripType,
+    minNights,
+    maxNights: Math.max(minNights, Math.min(30, Math.round(f.maxNights))),
+    ...monthRange(f.month),
+    maxPrice: f.maxPrice || undefined,
+    countries: f.countries.length ? f.countries : undefined,
+    dest: f.dest || undefined,
+    weekendOnly: f.weekendOnly,
+    mixAirports: f.mixAirports,
+    // -100 = wszystkie ceny, także drożej niż zwykle (kalendarz weekendów, długie weekendy)
+    minDiscount: Math.min(90, Math.max(-100, f.minDiscount)) / 100,
+    maxLeave: f.maxLeave ?? undefined,
+    minTemp: f.minTemp ?? undefined,
+    perRoute: 3,
+    sort: f.sort,
+    limit: 120,
+    trip,
+  };
+  if (!period || f.tripType === 'oneway') return base;
+  return {
+    ...base,
+    dateFrom: addDays(period.start, -1),
+    dateTo: period.start,
+    backFrom: addDays(period.end, -1),
+    backTo: period.end,
+    minNights: Math.max(1, period.days - 3),
+    maxNights: period.days,
+    weekendOnly: false,
+    minDiscount: -1,
+    perRoute: 1,
+  };
+}
+
+export function dealsParams(q: DealQuery) {
   const p = new URLSearchParams();
-  if (f.origins.length) p.set('origins', f.origins.join(','));
-  p.set('tripType', f.tripType);
-  if (f.tripType === 'return') {
-    p.set('minNights', String(f.minNights));
-    p.set('maxNights', String(f.maxNights));
-    if (!f.mixAirports) p.set('mixAirports', '0');
+  p.set('origins', q.origins.join(','));
+  p.set('tripType', q.tripType);
+  p.set('minNights', String(q.minNights));
+  p.set('maxNights', String(q.maxNights));
+  if (!q.mixAirports) p.set('mixAirports', '0');
+  for (const k of ['dateFrom', 'dateTo', 'backFrom', 'backTo', 'dest'] as const) if (q[k]) p.set(k, q[k]!);
+  if (q.countries?.length) p.set('countries', q.countries.join(','));
+  if (q.maxPrice) p.set('maxPrice', String(q.maxPrice));
+  if (q.weekendOnly) p.set('weekendOnly', '1');
+  if (q.maxLeave != null) p.set('maxLeave', String(q.maxLeave));
+  if (q.minTemp != null) p.set('minTemp', String(q.minTemp));
+  p.set('minDiscount', String(Math.round(q.minDiscount * 100)));
+  p.set('perRoute', String(q.perRoute));
+  p.set('sort', q.sort);
+  if (q.trip) {
+    p.set('people', String(q.trip.people));
+    p.set('bag', String(q.trip.bagCost));
+    for (const [k, v] of Object.entries(q.trip.transfer)) p.set(`t${k}`, String(v));
   }
-  const { dateFrom, dateTo } = monthRange(f.month);
-  if (dateFrom && dateTo) {
-    p.set('dateFrom', dateFrom);
-    p.set('dateTo', dateTo);
-  }
-  if (f.countries.length) p.set('countries', f.countries.join(','));
-  if (f.maxPrice) p.set('maxPrice', String(f.maxPrice));
-  if (f.weekendOnly) p.set('weekendOnly', '1');
-  p.set('minDiscount', String(f.minDiscount));
-  p.set('sort', f.sort);
   return p;
 }
 
@@ -85,45 +157,52 @@ function loadStatic() {
   return staticData;
 }
 
-function toQuery(f: Filters, origins: string[]): DealQuery {
-  const allowed = f.origins.filter((o) => origins.includes(o));
-  const minNights = Math.min(30, Math.max(1, Math.round(f.minNights)));
-  return {
-    origins: allowed.length ? allowed : origins,
-    tripType: f.tripType,
-    minNights,
-    maxNights: Math.max(minNights, Math.min(30, Math.round(f.maxNights))),
-    ...monthRange(f.month),
-    maxPrice: f.maxPrice || undefined,
-    countries: f.countries.length ? f.countries : undefined,
-    weekendOnly: f.weekendOnly,
-    mixAirports: f.mixAirports,
-    minDiscount: Math.min(90, Math.max(0, f.minDiscount)) / 100,
-    perRoute: 3,
-    sort: f.sort,
-    limit: 120,
-  };
-}
-
 /* ---------- API ---------- */
 
+/** Okazje, które mają stronę udostępniania z podglądem (o/<slug>.html). */
+export const sharedSlugs = new Set<string>();
+
 export const fetchMeta = (): Promise<Meta> =>
-  STATIC ? loadStatic().then((s) => s.meta) : fetch('/api/meta').then((r) => json<Meta>(r));
+  (STATIC ? loadStatic().then((s) => s.meta) : fetch('/api/meta').then((r) => json<Meta>(r))).then((m) => {
+    for (const s of m.shared ?? []) sharedSlugs.add(s);
+    return m;
+  });
 
-export const fetchDeals = (f: Filters, signal?: AbortSignal): Promise<DealsResult> =>
-  STATIC
-    ? loadStatic().then(({ meta, data }) => {
-        signal?.throwIfAborted();
-        const t0 = performance.now();
-        const r = findDeals(data, toQuery(f, meta.origins.map((o) => o.code)), todayPL());
-        return { ...r, tookMs: Math.round(performance.now() - t0) };
-      })
-    : fetch(`/api/deals?${dealsParams(f)}`, { signal }).then((r) => json<DealsResult>(r));
+export async function fetchDeals(f: Filters, trip: TripSettings | undefined, signal?: AbortSignal): Promise<DealsResult> {
+  if (STATIC) {
+    const { meta, data } = await loadStatic();
+    signal?.throwIfAborted();
+    const t0 = performance.now();
+    const r = findDeals(data, toQuery(f, meta.origins.map((o) => o.code), trip), todayPL());
+    return { ...r, tookMs: Math.round(performance.now() - t0) };
+  }
+  const meta = await fetchMeta();
+  const q = toQuery(f, meta.origins.map((o) => o.code), trip);
+  return fetch(`/api/deals?${dealsParams(q)}`, { signal }).then((r) => json<DealsResult>(r));
+}
 
-export const fetchRoute = (o: string, d: string, back?: string): Promise<RouteCalendar> =>
+export async function fetchWeekends(f: Filters): Promise<WeekendGrid> {
+  if (STATIC) {
+    const { meta, data } = await loadStatic();
+    const origins = meta.origins.map((o) => o.code);
+    const allowed = f.origins.filter((o) => origins.includes(o));
+    return weekendGrid(
+      data,
+      { origins: allowed.length ? allowed : origins, mixAirports: f.mixAirports, countries: f.countries },
+      todayPL(),
+    );
+  }
+  const p = new URLSearchParams({ origins: f.origins.join(','), mixAirports: f.mixAirports ? '1' : '0' });
+  if (f.countries.length) p.set('countries', f.countries.join(','));
+  return fetch(`/api/weekends?${p}`).then((r) => json<WeekendGrid>(r));
+}
+
+export const fetchRoute = (o: string, d: string, back?: string, backFrom?: string): Promise<RouteCalendar> =>
   STATIC
-    ? loadStatic().then(({ data }) => routeCalendar(data, o, d, back))
-    : fetch(`/api/routes/${o}/${d}${back ? `?back=${back}` : ''}`).then((r) => json<RouteCalendar>(r));
+    ? loadStatic().then(({ data }) => routeCalendar(data, o, d, back, backFrom))
+    : fetch(`/api/routes/${o}/${d}?${new URLSearchParams({ ...(back ? { back } : {}), ...(backFrom ? { from: backFrom } : {}) })}`).then((r) =>
+        json<RouteCalendar>(r),
+      );
 
 export const startScan = () => fetch('/api/scan', { method: 'POST' }).then((r) => json<{ scan: ScanState }>(r));
 export const fetchScan = () => fetch('/api/scan').then((r) => json<{ scan: ScanState }>(r));

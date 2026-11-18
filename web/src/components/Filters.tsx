@@ -57,7 +57,15 @@ export function Filters({ meta, value, onChange }: { meta: Meta | null; value: F
     months.push(new Date(Date.UTC(now.getFullYear(), now.getMonth() + i, 1)).toISOString().slice(0, 7));
   }
 
-  const extraActive = [value.countries.length > 0, value.maxPrice != null, value.minDiscount !== 25, !value.mixAirports].filter(Boolean).length;
+  const extraActive = [
+    value.countries.length > 0,
+    value.maxPrice != null,
+    value.minDiscount !== 25,
+    !value.mixAirports,
+    value.maxLeave != null,
+    value.minTemp != null,
+  ].filter(Boolean).length;
+  const roundTrip = value.tripType !== 'oneway';
 
   return (
     <div className="space-y-3">
@@ -69,12 +77,13 @@ export function Filters({ meta, value, onChange }: { meta: Meta | null; value: F
             onChange={(v) => set('tripType', v)}
             options={[
               { value: 'return', label: 'Tam i z powrotem' },
+              { value: 'openjaw', label: <span title="Przylot do jednego miasta, powrót z innego">Objazdówka</span> },
               { value: 'oneway', label: 'W jedną stronę' },
             ]}
           />
         </Field>
 
-        {value.tripType === 'return' && (
+        {roundTrip && !value.period && (
           <Field label="Liczba nocy">
             <div className="flex items-center gap-1.5">
               <select
@@ -112,6 +121,7 @@ export function Filters({ meta, value, onChange }: { meta: Meta | null; value: F
           </Field>
         )}
 
+        {!value.period && (
         <Field label="Kiedy">
           <select className={selectCls} value={value.month} onChange={(e) => set('month', e.target.value)}>
             <option value="">dowolny termin</option>
@@ -122,7 +132,9 @@ export function Filters({ meta, value, onChange }: { meta: Meta | null; value: F
             ))}
           </select>
         </Field>
+        )}
 
+        {!value.period && (
         <label className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-line bg-panel-2 px-3 text-[15px] font-semibold text-ink-2 hover:border-line-2 has-[:checked]:border-cyan-dim has-[:checked]:text-ink">
           <input
             type="checkbox"
@@ -132,6 +144,7 @@ export function Filters({ meta, value, onChange }: { meta: Meta | null; value: F
           />
           Weekendy
         </label>
+        )}
 
         <button
           type="button"
@@ -181,14 +194,46 @@ export function Filters({ meta, value, onChange }: { meta: Meta | null; value: F
           </Field>
           <Field label="Taniej niż zwykle o">
             <select className={selectCls} value={value.minDiscount} onChange={(e) => set('minDiscount', Number(e.target.value))}>
-              {[15, 25, 35, 45, 55].map((p) => (
+              <option value={-100}>wszystkie ceny</option>
+              {[0, 15, 25, 35, 45, 55].map((p) => (
                 <option key={p} value={p}>
-                  co najmniej {p}%
+                  {p === 0 ? 'nie drożej niż zwykle' : `co najmniej ${p}%`}
                 </option>
               ))}
             </select>
           </Field>
-          {value.tripType === 'return' && value.origins.length > 1 && (
+          {roundTrip && (
+            <Field label="Dni urlopu">
+              <select
+                className={selectCls}
+                value={value.maxLeave ?? ''}
+                onChange={(e) => set('maxLeave', e.target.value === '' ? null : Number(e.target.value))}
+              >
+                <option value="">bez znaczenia</option>
+                <option value={0}>bez urlopu</option>
+                {[1, 2, 3, 5].map((n) => (
+                  <option key={n} value={n}>
+                    najwyżej {n}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          <Field label="Pogoda na miejscu">
+            <select
+              className={selectCls}
+              value={value.minTemp ?? ''}
+              onChange={(e) => set('minTemp', e.target.value === '' ? null : Number(e.target.value))}
+            >
+              <option value="">dowolna</option>
+              {[15, 20, 25].map((t) => (
+                <option key={t} value={t}>
+                  ciepło, od {t}°C
+                </option>
+              ))}
+            </select>
+          </Field>
+          {roundTrip && value.origins.length > 1 && (
             <label className="flex h-9 items-center gap-2 text-[15px] text-ink-2">
               <input
                 type="checkbox"

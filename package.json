@@ -20,7 +20,7 @@
     "typecheck": "tsc -p server && npm run typecheck -w web",
     "check:travelpayouts": "node --disable-warning=ExperimentalWarning server/src/check-travelpayouts.ts",
     "test": "node --disable-warning=ExperimentalWarning --test \"server/test/**/*.test.ts\"",
-    "build:static": "VITE_STATIC=1 npm run build -w web",
+    "build:static": "VITE_STATIC=1 VITE_SITE_URL=${SITE_URL:-https://lot-hunter.xyz} npm run build -w web",
     "export": "node --disable-warning=ExperimentalWarning server/src/export-static.ts"
   },
   "dependencies": {
@@ -28,6 +28,7 @@
     "fastify": "^5.4.0"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^24.0.0",
     "concurrently": "^9.2.0",
     "typescript": "^5.9.0"

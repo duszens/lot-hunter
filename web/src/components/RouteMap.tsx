@@ -5,6 +5,7 @@ import { Minus, Plus, Scan } from 'lucide-react';
 import type { Deal, GeoAirport } from '../lib/api';
 import { flagEmoji, money, pct } from '../lib/format';
 import basemapJson from '../assets/basemap.json';
+import { CLIMATE } from '../../../shared/climate';
 
 /**
  * Mapa kierunków w stylu nocnej mapy nawigacyjnej.
@@ -50,7 +51,12 @@ export function RouteMap({
   onHover,
   onPick,
   animate,
+  labels: labelMode = 'price',
+  tempMonth = new Date().getMonth(),
 }: {
+  /** Podpisy punktów: cena okazji albo średnia temperatura w miesiącu wyjazdu. */
+  labels?: 'price' | 'temp';
+  tempMonth?: number;
   origins: GeoAirport[];
   destinations: GeoAirport[];
   deals: Deal[];
@@ -174,10 +180,15 @@ export function RouteMap({
   };
 
   const scr = (b: [number, number]): [number, number] => [b[0] * view.k + view.x, b[1] * view.k + view.y];
+  // jeden miesiąc dla wszystkich podpisów, żeby temperatury były porównywalne
+  const tempOf = (p: Point) => CLIMATE[p.a.code]?.[tempMonth]?.[0] ?? null;
+  const tempMode = labelMode === 'temp';
 
   const active = hoverCode ?? focus;
   const activePoint = active && geo ? geo.points.find((p) => p.a.code === active) ?? null : null;
   const selPoint = selected && geo ? geo.points.find((p) => p.a.code === selected.destination.code) ?? null : null;
+  const retFromPoint =
+    selected?.returnFrom && geo ? geo.points.find((p) => p.a.code === selected.returnFrom!.code) ?? null : null;
 
   // etykiety bez nachodzenia: wybrana i wskazana zawsze, potem najlepsze okazje
   const labels = useMemo(() => {
@@ -187,14 +198,15 @@ export function RouteMap({
     const placed: { x1: number; y1: number; x2: number; y2: number }[] = [];
     const limit = Math.round(Math.min(22, Math.max(8, (size.w * size.h) / 26000)) * Math.min(view.k, 2.5));
     const order = geo.points
-      .filter((p) => p.deal || must.has(p.a.code))
+      .filter((p) => p.deal || must.has(p.a.code) || (labelMode === 'temp' && CLIMATE[p.a.code]))
       .sort(
         (a, b) => Number(must.has(b.a.code)) - Number(must.has(a.a.code)) || (b.deal?.score ?? 0) - (a.deal?.score ?? 0),
       );
     for (const p of order) {
       const [x, y] = [p.base[0] * view.k + view.x, p.base[1] * view.k + view.y];
       if (x < -20 || y < -20 || x > size.w + 20 || y > size.h + 20) continue;
-      const text = p.deal ? `${p.a.city} ${Math.round(p.deal.price)}` : p.a.city;
+      const t = CLIMATE[p.a.code]?.[tempMonth]?.[0];
+      const text = labelMode === 'temp' && t != null ? `${p.a.city} ${Math.round(t)}°` : p.deal ? `${p.a.city} ${Math.round(p.deal.price)}` : p.a.city;
       const w = text.length * 7.6 + 8;
       const h = 16;
       // w górnym pasie prawy brzeg zajmują przyciski przybliżania
@@ -208,7 +220,7 @@ export function RouteMap({
       out.set(p.a.code, { x: lx, y: y + 4.5, anchor });
     }
     return out;
-  }, [geo, size, view, selected, active]);
+  }, [geo, size, view, selected, active, labelMode, tempMonth]);
 
   const dealCount = geo ? geo.points.filter((p) => p.deal).length : 0;
   const delay = (p: Point) => `${(p.dist / (geo?.maxDist ?? 1)) * 1.6}s`;
@@ -273,9 +285,21 @@ export function RouteMap({
             )}
             {selected && selPoint && (
               <g aria-hidden="true">
-                {backOf(selected) && backOf(selected)!.code !== selected.origin.code && (
+                {/* objazdówka: odcinek lądowy między miastami (kropki) i powrót z drugiego miasta */}
+                {retFromPoint && (
                   <path
-                    d={geo.route(selPoint.a, backOf(selected)!)}
+                    d={geo.route(selPoint.a, retFromPoint.a)}
+                    fill="none"
+                    stroke="var(--magenta)"
+                    strokeWidth={2}
+                    strokeDasharray="1 5"
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                )}
+                {(retFromPoint || (backOf(selected) && backOf(selected)!.code !== selected.origin.code)) && backOf(selected) && (
+                  <path
+                    d={geo.route((retFromPoint ?? selPoint).a, backOf(selected)!)}
                     fill="none"
                     stroke="var(--magenta)"
                     strokeWidth={1.5}
@@ -410,10 +434,16 @@ export function RouteMap({
                 <tspan fill={isSel ? 'var(--magenta)' : p.deal ? 'var(--ink)' : 'var(--ink-2)'} fontWeight={isSel ? 700 : 500}>
                   {p.a.city}
                 </tspan>
-                {p.deal && (
-                  <tspan fill={isSel ? 'var(--magenta)' : 'var(--cyan)'} dx={5}>
-                    {Math.round(p.deal.price)}
+                {tempMode && tempOf(p) != null ? (
+                  <tspan fill={isSel ? 'var(--magenta)' : 'var(--ink-2)'} dx={5}>
+                    {Math.round(tempOf(p)!)}°
                   </tspan>
+                ) : (
+                  p.deal && (
+                    <tspan fill={isSel ? 'var(--magenta)' : 'var(--cyan)'} dx={5}>
+                      {Math.round(p.deal.price)}
+                    </tspan>
+                  )
                 )}
               </text>
             );

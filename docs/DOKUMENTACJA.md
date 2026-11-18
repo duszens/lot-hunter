@@ -341,7 +341,42 @@ strona pokazuje szacunek „ok.” z mediany cen w tym mieście z innych termin�
 Ograniczenia: ceny bez opłat miejskich; Xotelo jest serwisem nieoficjalnym i może zmienić API
 (objaw w logu skanu: `✖ Hotele`).
 
-## 12. Ograniczenia i rozwiązywanie problemów
+## 12. Planowanie wyjazdu
+
+Wszystko liczone w przeglądarce tym samym silnikiem (`shared/`), bez dodatkowych serwerów.
+
+**Długie weekendy i dni urlopu** (`shared/holidays.ts`): polskie dni ustawowo wolne (z Wielkanocą liczoną
+algorytmem, Wigilia od 2025). Dla każdego święta: najdłuższy ciąg dni wolnych bez urlopu i warianty z 1–4 dniami
+urlopu, jeśli każdy dzień urlopu daje co najmniej 1,5 dnia wolnego więcej (np. majówka 2027: 1–9 maja za 4 dni).
+Wybranie okresu pokazuje wyjazdy z wylotem w pierwszy dzień wolny lub dzień wcześniej i powrotem w ostatni
+lub przedostatni — wszystkie ceny, najtańsze na górze. Każda okazja ma liczbę dni poza domem i dni urlopu
+(dzień wylotu się nie liczy, jeśli samolot startuje o 17:00 lub później). Filtr „Dni urlopu” w „Więcej”.
+
+**Pogoda** (`shared/climate.ts`, generuje `scripts/build-climate.mjs`): średnia temperatura maksymalna i liczba dni
+z deszczem w każdym miesiącu, z archiwum Open-Meteo 2020–2024. Filtr „ciepło, od 15/20/25°C”, podpisy na mapie
+„pogoda” (średnia w wybranym miesiącu). Nowy kierunek: uruchom skrypt ponownie (pobiera tylko brakujące).
+
+**Objazdówka** (rodzaj podróży): przylot do jednego miasta, powrót z innego, 60–700 km dalej
+(np. Shannon → Belfast). Na mapie odcinek lądowy kropkami. Bez cen hoteli (noclegi w dwóch miastach).
+
+**Twój wyjazd** (`shared/trip.ts`, zapamiętywane w przeglądarce): liczba osób (pokoje 2-os.), bagaż
+(orientacyjnie 70 zł walizka kabinowa, 150 zł rejestrowany — za lot) i miasto, z którego jedziesz na lotnisko
+(szacunek komunikacji: ok. 15 zł + 0,3 zł/km drogi, albo własne kwoty). Koszt dojazdu wpływa na wybór
+lotniska powrotu. Sortowanie „najniższy koszt całkowity”.
+
+**Kupić teraz czy czekać?** Z historii skanów każdego lotu: najniższa widziana cena i data pierwszej obserwacji.
+Jeśli loty były tańsze — informacja ile; blisko wylotu (≤ 21 dni) — ostrzeżenie, że ceny zwykle rosną;
+inaczej „najniższa cena, odkąd obserwujemy”. Bez przewidywania przyszłości.
+
+**Kalendarz weekendów** (widok „Weekendy”): kierunki × 16 kolejnych weekendów, w komórce najtańszy wyjazd
+(wylot czw–sob, powrót nd–pn), zielone tło = taniej niż zwykle, bursztynowe daty = weekendy ze świętem.
+
+**Udostępnianie**: przycisk „Udostępnij” (systemowe menu albo kopiowanie linku `?okazja=<id>`).
+Dla 35 najlepszych okazji eksport tworzy `o/<id>.html` z obrazkiem `o/<id>.png` (mapa z trasą, cena, rabat;
+`server/src/share.ts`, resvg), więc link na Facebooku/Messengerze ma podgląd; strona główna ma `og.png`.
+Adres strony w kartach: zmienna `SITE_URL` (domyślnie https://lot-hunter.xyz).
+
+## 14. Ograniczenia i rozwiązywanie problemów
 
 - Ceny są za osobę, w jedną stronę, bez bagażu rejestrowanego. Przed zakupem trzeba je sprawdzić u przewoźnika.
 - Ryanair i Travelpayouts mogą zmienić API. Objaw: w logu skanu błędy typu `HTTP 404` lub `HTTP 403`
@@ -350,7 +385,7 @@ Ograniczenia: ceny bez opłat miejskich; Xotelo jest serwisem nieoficjalnym i mo
 - Po zmianie `.env` trzeba ponownie uruchomić serwer.
 - `npm run check:travelpayouts` z błędem 401 oznacza nieprawidłowy token.
 
-## 13. Dziennik decyzji
+## 15. Dziennik decyzji
 
 | Decyzja | Powód |
 |---|---|

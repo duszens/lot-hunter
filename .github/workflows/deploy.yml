@@ -55,6 +55,10 @@ jobs:
       - name: Zbuduj stronę
         run: npm run build:static
 
+      # czcionka do kart udostępniania (obrazki z trasą i ceną)
+      - name: Czcionki
+        run: sudo apt-get install -y -qq fonts-dejavu-core >/dev/null
+
       - name: Skanuj ceny i zapisz dane strony
         run: npm run export -- --scan
         env:
@@ -88,6 +92,7 @@ jobs:
           sudo apt-get install -y -qq lftp >/dev/null
           # najpierw pliki z hashem i dane, na końcu index.html — odwiedzający nie trafi na niepełną wersję.
           # Bez --delete: nic poza plikami strony nie jest usuwane z serwera.
+          # Wyjątek: katalog o/ (karty udostępniania) jest nasz — tam stare karty są usuwane.
           # Bez mkdir: zła ścieżka FTP_DIR przerywa wysyłkę zamiast zakładać nowy katalog.
           # Wewnątrz skryptu lftp nie ma komentarzy (przy cmd:fail-exit przerywają wysyłkę).
           lftp -u "$FTP_USERNAME","$FTP_PASSWORD" "$FTP_SERVER" <<EOF
@@ -97,7 +102,8 @@ jobs:
           set net:timeout 30
           set cmd:fail-exit yes
           cd "$FTP_DIR"
-          mirror -R --verbose=1 --parallel=4 --exclude-glob index.html web/dist .
+          mirror -R --verbose=1 --parallel=4 --exclude-glob index.html --exclude ^o/ web/dist .
+          mirror -R --delete --parallel=4 web/dist/o o
           put web/dist/index.html -o index.html
           bye
           EOF

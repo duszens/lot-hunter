@@ -19,6 +19,10 @@ export const dayBoard = (s: string) => `${s.slice(8, 10)}.${s.slice(5, 7)}`;
 export const monthLabel = (ym: string) =>
   new Intl.DateTimeFormat('pl-PL', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(d(`${ym}-15`));
 
+const MONTH_LOC = ['styczniu', 'lutym', 'marcu', 'kwietniu', 'maju', 'czerwcu', 'lipcu', 'sierpniu', 'wrześniu', 'październiku', 'listopadzie', 'grudniu'];
+/** „w listopadzie 2026” */
+export const monthIn = (ym: string) => `w ${MONTH_LOC[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+
 export const monthShort = (ym: string) =>
   new Intl.DateTimeFormat('pl-PL', { month: 'short', timeZone: 'UTC' }).format(d(`${ym}-15`)).replace('.', '');
 

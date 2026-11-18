@@ -29,6 +29,16 @@ export function loadDataset(today = todayPL()): Dataset {
       'SELECT provider, origin, dest, date, dep_time, arr_time, price, prev_price, carrier, deeplink FROM fares WHERE date > ?',
     )
     .all(today) as unknown as FareRow[];
+  // historia cen każdego lotu: najniższa widziana cena i pierwsza obserwacja
+  const hist = new Map(
+    (
+      db
+        .prepare(
+          'SELECT provider, origin, dest, date, MIN(price) AS min_seen, MIN(observed_at) AS first_seen FROM fare_history WHERE date > ? GROUP BY provider, origin, dest, date',
+        )
+        .all(today) as { provider: string; origin: string; dest: string; date: string; min_seen: number; first_seen: string }[]
+    ).map((h) => [`${h.provider}|${h.origin}|${h.dest}|${h.date}`, h]),
+  );
   const fares: Fare[] = rows.map((r) => ({
     provider: r.provider,
     origin: r.origin,
@@ -40,6 +50,8 @@ export function loadDataset(today = todayPL()): Dataset {
     prevPrice: r.prev_price,
     carrier: r.carrier,
     link: r.deeplink,
+    minSeen: hist.get(`${r.provider}|${r.origin}|${r.dest}|${r.date}`)?.min_seen ?? null,
+    firstSeen: hist.get(`${r.provider}|${r.origin}|${r.dest}|${r.date}`)?.first_seen.slice(0, 10) ?? null,
   }));
   const calendars = engine.buildCalendars(fares, today);
   const since = new Date(Date.now() - 120 * 864e5).toISOString();
@@ -59,6 +71,6 @@ export function findDeals(q: DealQuery) {
   return engine.findDeals(loadDataset(today), q, today);
 }
 
-export function routeCalendar(o: string, d: string, back?: string) {
-  return engine.routeCalendar(loadDataset(), o, d, back);
+export function routeCalendar(o: string, d: string, back?: string, backFrom?: string) {
+  return engine.routeCalendar(loadDataset(), o, d, back, backFrom);
 }

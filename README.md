@@ -26,6 +26,18 @@ Inne komendy: `npm run check:travelpayouts` (test tokenu), `npm test`, `npm run 
 
 **Pełna dokumentacja: [docs/DOKUMENTACJA.md](docs/DOKUMENTACJA.md)** (źródła danych, algorytm, API, włączenie Wizz Air i LOT, plan hoteli).
 
+## Co wyróżnia stronę
+
+- mapa kierunków z trasami po kole wielkim i kalendarz weekendów,
+- hotele na daty lotów i ocena całego wyjazdu (lot + hotel),
+- długie weekendy: ile dni wolnego za ile dni urlopu, liczba dni urlopu przy każdej okazji,
+- pogoda w miesiącu wyjazdu i filtr „ciepło”,
+- objazdówki: przylot do jednego miasta, powrót z innego,
+- pełny koszt na osobę: osoby, bagaż, dojazd na lotnisko z Twojego miasta,
+- „kupić teraz czy czekać?” z historii cen, karty udostępniania z podglądem.
+
+Szczegóły w sekcji 12 dokumentacji.
+
 ## Źródła danych (darmowe)
 
 | Źródło | Klucz | Co daje |

@@ -3,7 +3,9 @@ import { resolve } from 'node:path';
 import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { config, ROOT } from './config.ts';
-import { findDeals, routeCalendar, type DealQuery } from './deals.ts';
+import { findDeals, loadDataset, routeCalendar, type DealQuery } from './deals.ts';
+import { weekendGrid } from '../../shared/engine.ts';
+import { todayPL } from './dates.ts';
 import { buildMeta } from './meta.ts';
 import { lastScan, runScan, scanState, startScheduler } from './scanner.ts';
 
@@ -26,7 +28,7 @@ app.get('/api/deals', async (req) => {
   const minNights = int(q.minNights, 2, 1, 30);
   const query: DealQuery = {
     origins: origins.length ? origins : config.origins,
-    tripType: q.tripType === 'oneway' ? 'oneway' : 'return',
+    tripType: q.tripType === 'oneway' || q.tripType === 'openjaw' ? q.tripType : 'return',
     minNights,
     maxNights: Math.max(minNights, int(q.maxNights, 7, 1, 30)),
     dateFrom: isDate(q.dateFrom) ? q.dateFrom : undefined,
@@ -36,9 +38,20 @@ app.get('/api/deals', async (req) => {
     dest: q.dest && /^[A-Z]{3}$/.test(q.dest) ? q.dest : undefined,
     weekendOnly: q.weekendOnly === '1' || q.weekendOnly === 'true',
     mixAirports: q.mixAirports !== '0' && q.mixAirports !== 'false',
+    backFrom: isDate(q.backFrom) ? q.backFrom : undefined,
+    backTo: isDate(q.backTo) ? q.backTo : undefined,
+    maxLeave: q.maxLeave != null && q.maxLeave !== '' ? int(q.maxLeave, 0, 0, 30) : undefined,
+    minTemp: q.minTemp != null && q.minTemp !== '' ? int(q.minTemp, 0, -20, 45) : undefined,
+    trip: q.people
+      ? {
+          people: int(q.people, 2, 1, 4),
+          bagCost: int(q.bag, 0, 0, 1000),
+          transfer: Object.fromEntries(config.origins.map((o) => [o, int(q[`t${o}`], 0, 0, 1000)])),
+        }
+      : undefined,
     minDiscount: int(q.minDiscount, 25, 0, 90) / 100,
     perRoute: int(q.perRoute, 3, 1, 20),
-    sort: (['score', 'price', 'date', 'discount', 'package', 'combo'] as const).find((s) => s === q.sort) ?? 'score',
+    sort: (['score', 'price', 'date', 'discount', 'package', 'combo', 'full'] as const).find((s) => s === q.sort) ?? 'score',
     limit: int(q.limit, 120, 1, 500),
   };
   const t0 = performance.now();
@@ -48,10 +61,20 @@ app.get('/api/deals', async (req) => {
 
 app.get('/api/routes/:o/:d', async (req, reply) => {
   const { o, d } = req.params as { o: string; d: string };
-  const { back } = req.query as { back?: string };
+  const { back, from } = req.query as { back?: string; from?: string };
   const ok = (s?: string) => !s || /^[A-Z]{3}$/.test(s);
-  if (!ok(o) || !ok(d) || !ok(back)) return reply.code(400).send({ error: 'Nieprawidłowy kod lotniska' });
-  return routeCalendar(o, d, back);
+  if (!ok(o) || !ok(d) || !ok(back) || !ok(from)) return reply.code(400).send({ error: 'Nieprawidłowy kod lotniska' });
+  return routeCalendar(o, d, back, from);
+});
+
+app.get('/api/weekends', async (req) => {
+  const q = req.query as Record<string, string | undefined>;
+  const origins = (list(q.origins) ?? config.origins).filter((o) => config.origins.includes(o));
+  return weekendGrid(
+    loadDataset(),
+    { origins: origins.length ? origins : config.origins, mixAirports: q.mixAirports !== '0', countries: list(q.countries) },
+    todayPL(),
+  );
 });
 
 app.get('/api/scan', async () => ({ scan: scanState, lastScan: lastScan() }));
