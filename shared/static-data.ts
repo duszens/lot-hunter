@@ -5,6 +5,7 @@
  */
 import { buildCalendars, type Airport, type Dataset, type Fare } from './engine.ts';
 import { ryanairOneWayLink } from './links.ts';
+import type { HotelData } from './hotels.ts';
 
 export interface GeoAirport {
   code: string;
@@ -53,6 +54,7 @@ export interface StaticFile {
   airports: Record<string, AirportTuple>;
   baselines: Record<string, number>;
   routes: Record<string, FareTuple[]>;
+  hotels?: HotelData;
 }
 
 const defaultLink = (provider: string, o: string, d: string, date: string) =>
@@ -90,6 +92,7 @@ export function encodeStatic(data: Dataset, meta: Meta): StaticFile {
     airports,
     baselines: Object.fromEntries([...data.baselines].map(([k, v]) => [k, Math.round(v * 100) / 100])),
     routes,
+    hotels: data.hotels,
   };
 }
 
@@ -119,5 +122,10 @@ export function decodeStatic(file: StaticFile, today: string): Dataset {
       });
     }
   }
-  return { airports, calendars: buildCalendars(fares, today), baselines: new Map(Object.entries(file.baselines)) };
+  return {
+    airports,
+    calendars: buildCalendars(fares, today),
+    baselines: new Map(Object.entries(file.baselines)),
+    hotels: file.hotels,
+  };
 }

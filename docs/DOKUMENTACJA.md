@@ -14,7 +14,7 @@ Co jest gotowe:
   Pierwszy skan: 19 958 cen na 228 kierunkach (26 tras z KTW, 88 z KRK) w ok. 13 sekund.
 - **Silnik okazji**: liczy typową cenę każdej trasy, składa wylot z powrotem
   (także wylot z KTW i powrót do KRK, i odwrotnie) i ocenia każdą kombinację w skali 0–100.
-- **Strona internetowa** (React + Tailwind) w ciemnym motywie: radar kierunków z okazjami, filtry,
+- **Strona internetowa** (React + Tailwind) w ciemnym motywie: mapa kierunków z okazjami, filtry,
   lista okazji z kalendarzem cen trasy, widok na telefon.
 - **Automatyczne odświeżanie** cen co 6 godzin i historia zmian cen w bazie SQLite.
 - **Przygotowanie pod hotele**: każda okazja ma terminy noclegu dopasowane do godzin lotów
@@ -159,7 +159,7 @@ Gdy cena terminu spadła od poprzedniego skanu, przy okazji pojawia się informa
 ## 6. Strona internetowa
 
 Kod: `web/src/`. React 19, Vite 8, Tailwind 4. Fonty lokalne (bez Google Fonts):
-Sofia Sans Semi Condensed (tekst) i Azeret Mono (radar, kody lotnisk). Oba mają polskie znaki.
+Sofia Sans Semi Condensed (tekst) i Azeret Mono (etykiety mapy, kody lotnisk). Oba mają polskie znaki.
 
 **Motyw: nocny kokpit.** Ciemny granatowo-grafitowy panel (nie czerń). Kolory jak na wyświetlaczu nawigacyjnym pilota,
 każdy z jednym znaczeniem:
@@ -175,20 +175,23 @@ Tokeny kolorów są w `web/src/index.css`. Strona ma tylko ciemny motyw.
 
 **Układ** (desktop: dwie kolumny, telefon: jedna pod drugą):
 
-- **Radar kierunków** (`components/Radar.tsx`), po lewej i przyklejony przy przewijaniu. W środku KTW i KRK,
-  każdy kierunek leży we właściwym kierunku geograficznym. Odległość jest w skali pierwiastkowej,
-  żeby rozsunąć gęste kierunki w Europie. Pierścienie pokazują odległość w km.
-  Rzut azymutalny ze środkiem między lotniskami sprawia, że najkrótsza trasa to prosta linia od środka.
-  Punkty z okazjami są cyjanowe (im większy punkt, tym większy rabat) i podpisane ceną.
-  Puste kółka to kierunki bez okazji przy obecnych filtrach. Najechanie pokazuje odległość, kurs i cenę,
-  kliknięcie otwiera najlepszą okazję do tego miejsca i rysuje purpurową linię trasy.
-  Punkty działają też z klawiatury (Tab i Enter).
-- **Animacja**: tylko jedna, przy pierwszym wczytaniu. Wskazówka radaru obraca się raz,
-  a punkty zapalają się, gdy je mija. Wyłączona przy systemowym ustawieniu „ogranicz ruch”.
+- **Mapa kierunków** (`components/RouteMap.tsx`), po lewej i przyklejona przy przewijaniu. Ciemna mapa
+  nawigacyjna: kontury krajów z Natural Earth 1:50m (plik `web/src/assets/basemap.json` generuje
+  `node web/scripts/build-basemap.mjs`), rzut stożkowy konforemny dopasowany do lotnisk, Polska wyróżniona.
+  Nie korzysta z zewnętrznych kafelków map, działa bez dodatkowych serwerów.
+  Punkty z okazjami są cyjanowe (im większy punkt, tym większy rabat) i podpisane ceną;
+  puste kółka to kierunki bez okazji przy obecnych filtrach. Najechanie pokazuje miasto, nazwę lotniska,
+  kod IATA, kraj, odległość od KTW/KRK, cenę i koszt wyjazdu z hotelem. Kliknięcie otwiera najlepszą
+  okazję i rysuje purpurową trasę po kole wielkim (powrót na drugie lotnisko linią przerywaną).
+  Kółko myszy, dwuklik i przyciski +/− przybliżają, przeciąganie przesuwa; na telefonie przesuwanie
+  działa po przybliżeniu (bez przybliżenia gest przewija stronę). Punkty działają z klawiatury (Tab i Enter).
+- **Animacja**: tylko jedna, przy pierwszym wczytaniu: punkty zapalają się od najbliższych do najdalszych.
+  Wyłączona przy systemowym ustawieniu „ogranicz ruch”.
 - **Lista okazji** po prawej. Każdy wiersz pokazuje rabat, miasto, daty, liczbę nocy, lotnisko i cenę oraz typową cenę.
-  Najechanie na wiersz podświetla punkt na radarze. Po rozwinięciu widać godziny lotów,
+  Najechanie na wiersz podświetla punkt na mapie. Po rozwinięciu widać godziny lotów,
   kalendarz cen w obie strony (słupek to najtańszy lot dnia, purpurowy to termin okazji, linia przerywana to typowa cena),
-  terminy noclegu z linkami do Booking.com i Airbnb oraz przyciski rezerwacji.
+  hotele na termin pobytu z cenami (sekcja 11) oraz przyciski rezerwacji. Wiersz pokazuje też koszt wyjazdu
+  z hotelem na osobę, a sortowanie „najtaniej z hotelem” układa okazje według niego.
 - **Filtry**: lotnisko (w górnym pasku), rodzaj podróży, liczba nocy, miesiąc, weekendy,
   a w „Więcej”: kraj, maksymalna cena, próg rabatu, powrót na drugie lotnisko.
   Filtry zapisują się w adresie strony, więc link można komuś wysłać.
@@ -244,7 +247,7 @@ server/src/
 server/test/                    testy
 web/src/
   App.tsx                       układ strony, stan filtrów, odświeżanie
-  components/Radar.tsx          radar kierunków
+  components/RouteMap.tsx       mapa kierunków (SVG, d3-geo)
   components/Filters.tsx        filtry
   components/DealRow.tsx        wiersz okazji i szczegóły
   components/PriceChart.tsx     kalendarz cen (wykres słupkowy)
@@ -293,19 +296,35 @@ npm run build:static          # strona w trybie statycznym → web/dist
 npm run export -- --scan      # skan + web/dist/data/lot-hunter.json
 ```
 
-## 11. Kolejny etap: hotele
+## 11. Hotele dopasowane do lotów
 
-Już działa: terminy noclegu wyliczane z godzin lotów (zameldowanie w dniu przylotu,
-wymeldowanie w dniu lotu powrotnego) oraz linki do Booking.com i Airbnb z tymi datami.
+**Termin pobytu** wynika z godzin lotów: zameldowanie w dniu przylotu, wymeldowanie w dniu lotu powrotnego
+(`shared/links.ts`).
 
-Do zrobienia:
+**Źródło cen: Xotelo** (`data.xotelo.com`, darmowe, bez klucza). Podaje listę hoteli w mieście (TripAdvisor)
+i najniższą cenę za noc na konkretny termin z Booking.com, Agoda, Trip.com i innych serwisów (w EUR,
+przeliczamy po kursie średnim NBP). Hotellook (Travelpayouts) zamknięto w październiku 2025,
+a inne API hoteli wymagają kont partnerskich albo są płatne.
 
-1. Wybrać źródło cen hoteli. Kandydaci: Booking.com Demand API (wymaga konta partnerskiego),
-   Hotellook przez Travelpayouts (ten sam token co dla lotów, trzeba sprawdzić, czy jest jeszcze udostępniany),
-   wyszukiwarki dostępne przez RapidAPI (zwykle z płatnym limitem).
-2. Zaimplementować interfejs `HotelProvider` w `server/src/hotels/index.ts` (metoda `search` z miastem i terminami).
-3. Dla najlepszych okazji pobierać 3–5 najtańszych hoteli z dobrą oceną i pokazywać cenę pakietu lot + hotel.
-4. Oceniać okazję łącznie: typowa cena lotu + typowa cena noclegu w danym mieście.
+**Jak to działa** (`server/src/hotels/xotelo.ts`, wywoływane na końcu każdego skanu):
+
+1. Lotnisko → miasto w TripAdvisorze: tabela `shared/hotel-geo.ts` (106 kierunków, każdy sprawdzony:
+   hotele z listy leżą przy lotnisku i w mieście kierunku, np. TSF → Wenecja, SNN → Limerick).
+   Nowy kierunek bez wpisu dostaje tylko linki do wyszukiwarek — wpis trzeba dodać ręcznie.
+2. Dla miasta wybierane są 3 hotele/B&B/pensjonaty z oceną ≥ 4,2 i ≥ 150 opiniami
+   (kolejność Xotelo „best value”). Lista odświeża się co 7 dni.
+3. Terminy pobytu bierzemy z najlepszych okazji (domyślne filtry strony, potem weekendy i każde lotnisko osobno)
+   i pobieramy ceny tych hoteli. Ceny są ważne 20 godzin, więc kolejne skany pobierają głównie nowe terminy.
+4. Limit 400 zapytań na skan (`HOTEL_MAX_CALLS`), 6 równoległych (Xotelo odpowiada w 3–8 s).
+   Przy serii błędów krok hoteli się kończy, a skan lotów i publikacja idą dalej.
+
+**Na stronie**: przy okazji widać ceny hoteli na ten termin (za pobyt i za noc, najtańszy serwis),
+link do hotelu w Booking.com z datami, ile sprawdzonych hoteli nie ma wolnych pokoi, oraz
+**koszt wyjazdu na osobę** = lot + połowa ceny pokoju 2-os. Gdy dla terminu nie ma jeszcze cen,
+strona pokazuje szacunek „ok.” z mediany cen w tym mieście z innych terminów.
+
+Ograniczenia: ceny bez opłat miejskich; Xotelo jest serwisem nieoficjalnym i może zmienić API
+(objaw w logu skanu: `✖ Hotele`).
 
 ## 12. Ograniczenia i rozwiązywanie problemów
 
@@ -326,4 +345,6 @@ Do zrobienia:
 | Powrót na drugie lotnisko | KTW i KRK dzieli ok. 80 km, co często daje dużo tańszy wyjazd |
 | Wizz Air przez Travelpayouts | bezpośrednie API Wizz Air jest chronione przed automatami |
 | Hotele najpierw jako linki z dopasowanymi datami | działa od razu bez klucza API, a interfejs jest gotowy pod prawdziwe ceny |
+| Ceny hoteli z Xotelo, mapowanie miast sprawdzone ręcznie | jedyne darmowe źródło cen hoteli na konkretne daty; wyszukiwanie miast w Xotelo jest płatne |
+| Własna mapa SVG zamiast kafelków (Leaflet/MapLibre) | spójny ciemny styl, brak zależności od serwera map i limitów, mniejszy rozmiar |
 | Wersja statyczna + GitHub Actions zamiast serwera | hosting seohost (SH 1) nie uruchamia Node; silnik okazji działa w przeglądarce, skan co 6 h na GitHubie za darmo |

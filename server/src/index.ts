@@ -38,7 +38,7 @@ app.get('/api/deals', async (req) => {
     mixAirports: q.mixAirports !== '0' && q.mixAirports !== 'false',
     minDiscount: int(q.minDiscount, 25, 0, 90) / 100,
     perRoute: int(q.perRoute, 3, 1, 20),
-    sort: (['score', 'price', 'date', 'discount'] as const).find((s) => s === q.sort) ?? 'score',
+    sort: (['score', 'price', 'date', 'discount', 'package'] as const).find((s) => s === q.sort) ?? 'score',
     limit: int(q.limit, 120, 1, 500),
   };
   const t0 = performance.now();

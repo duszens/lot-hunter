@@ -4,6 +4,9 @@ import { db, pruneOld, replaceRouteFares, upsertAirport } from './db.ts';
 import { ryanair } from './providers/ryanair.ts';
 import { travelpayouts } from './providers/travelpayouts.ts';
 import type { FlightProvider } from './providers/types.ts';
+import { loadDataset } from './deals.ts';
+import { findDeals, type DealQuery } from '../../shared/engine.ts';
+import { scanHotels, type StayRequest } from './hotels/xotelo.ts';
 
 export const providers: FlightProvider[] = [ryanair, travelpayouts];
 
@@ -103,6 +106,7 @@ export async function runScan(log: (m: string) => void = console.log): Promise<{
       log(`✔ ${p.label}: ${providerRoutes} kierunków w ${((Date.now() - t0) / 1000).toFixed(0)} s`);
     }
     pruneOld(today);
+    await scanHotelsForDeals(today, log);
     db.prepare("UPDATE scans SET finished_at = ?, status = 'ok', fares_count = ?, routes_count = ? WHERE id = ?").run(
       new Date().toISOString(),
       fares,
@@ -123,6 +127,36 @@ export async function runScan(log: (m: string) => void = console.log): Promise<{
     return { ok: false, fares };
   } finally {
     scanState.running = false;
+  }
+}
+
+/**
+ * Terminy pobytu z najlepszych okazji (jak na stronie z domyślnymi filtrami, potem weekendy)
+ * → ceny hoteli na te dokładne daty. Błąd hoteli nie psuje skanu lotów.
+ */
+async function scanHotelsForDeals(today: string, log: (m: string) => void) {
+  try {
+    const data = loadDataset(today);
+    const base: DealQuery = {
+      origins: config.origins,
+      tripType: 'return',
+      minNights: 2,
+      maxNights: 7,
+      mixAirports: true,
+      minDiscount: 0.25,
+      perRoute: 3,
+      sort: 'score',
+      limit: 500,
+    };
+    const stays: StayRequest[] = [];
+    for (const q of [base, { ...base, weekendOnly: true }, ...config.origins.map((o) => ({ ...base, origins: [o] }))]) {
+      for (const d of findDeals(data, q, today).deals) {
+        if (d.stay && d.stay.nights > 0) stays.push({ dest: d.destination.code, checkIn: d.stay.checkIn, checkOut: d.stay.checkOut });
+      }
+    }
+    await scanHotels(stays, log);
+  } catch (e) {
+    log(`✖ Hotele: ${(e as Error).message}`);
   }
 }
 

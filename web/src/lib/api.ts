@@ -9,6 +9,7 @@ import { decodeStatic, type Meta, type ScanState, type StaticFile } from '../../
 import { todayPL } from '../../../shared/dates';
 
 export type { AirportRef, Deal, Leg, RouteCalendar } from '../../../shared/engine';
+export type { DealHotel, HotelOffer } from '../../../shared/hotels';
 export type { GeoAirport, Meta, ScanState } from '../../../shared/static-data';
 
 export const STATIC = import.meta.env.VITE_STATIC === '1';
@@ -24,7 +25,7 @@ export interface Filters {
   weekendOnly: boolean;
   mixAirports: boolean;
   minDiscount: number;
-  sort: 'score' | 'price' | 'date' | 'discount';
+  sort: 'score' | 'price' | 'date' | 'discount' | 'package';
 }
 
 type DealsResult = { deals: Deal[]; candidates: number; tookMs: number };

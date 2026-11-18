@@ -4,7 +4,7 @@ import { STATIC, fetchDeals, fetchMeta, fetchScan, startScan, type Deal, type Fi
 import { ago, monthLabel, num } from './lib/format';
 import { Filters, Segmented } from './components/Filters';
 import { DealRow, dealDomId } from './components/DealRow';
-import { Radar } from './components/Radar';
+import { RouteMap } from './components/RouteMap';
 
 const DEFAULTS: F = {
   origins: ['KTW', 'KRK'],
@@ -34,7 +34,7 @@ function readUrl(): F {
     weekendOnly: p.get('weekend') === '1',
     mixAirports: p.get('mix') !== '0',
     minDiscount: n('rabat', DEFAULTS.minDiscount),
-    sort: (['score', 'price', 'date', 'discount'] as const).find((s) => s === p.get('sort')) ?? 'score',
+    sort: (['score', 'price', 'date', 'discount', 'package'] as const).find((s) => s === p.get('sort')) ?? 'score',
   };
 }
 
@@ -114,7 +114,7 @@ export default function App() {
     return () => ac.abort();
   }, [filters, reloadKey]);
 
-  // animacja radaru tylko przy pierwszym pokazaniu
+  // animacja punktów na mapie tylko przy pierwszym pokazaniu
   useEffect(() => {
     if (!loaded || !animate) return;
     const t = setTimeout(() => setAnimate(false), 2800);
@@ -222,13 +222,13 @@ export default function App() {
       </header>
 
       <main className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(31rem,37rem)]">
-        {/* Radar */}
+        {/* Mapa */}
         <section
-          aria-labelledby="radar-title"
+          aria-labelledby="map-title"
           className="flex flex-col px-4 pb-6 pt-5 sm:px-6 lg:sticky lg:top-14 lg:h-[calc(100dvh-3.5rem)] lg:pb-5"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-            <h1 id="radar-title" className="text-[26px] font-extrabold leading-tight tracking-tight text-ink">
+            <h1 id="map-title" className="text-[26px] font-extrabold leading-tight tracking-tight text-ink">
               Gdzie polecieć taniej niż zwykle
             </h1>
             {meta && meta.destinations.length > 0 && (
@@ -239,10 +239,10 @@ export default function App() {
             )}
           </div>
 
-          <div className="relative mx-auto mt-3 flex min-h-0 w-full flex-1 items-center justify-center">
-            <div className="aspect-square w-full max-w-[min(100%,calc(100dvh-11rem))]">
+          <div className="mt-3 h-[min(80vw,30rem)] w-full lg:h-auto lg:min-h-0 lg:flex-1">
+            <div className="size-full">
               {meta && loaded ? (
-                <Radar
+                <RouteMap
                   origins={meta.origins}
                   destinations={meta.destinations}
                   deals={deals}
@@ -253,12 +253,12 @@ export default function App() {
                   animate={animate}
                 />
               ) : (
-                <div className="size-full animate-pulse rounded-full bg-panel" />
+                <div className="size-full animate-pulse rounded-xl bg-panel" />
               )}
             </div>
           </div>
 
-          <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-muted" aria-label="Legenda radaru">
+          <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-muted" aria-label="Legenda mapy">
             <li className="flex items-center gap-1.5">
               <span className="size-2.5 rounded-full bg-cyan" aria-hidden="true" /> okazja, większy punkt to większy rabat
             </li>
@@ -268,6 +268,7 @@ export default function App() {
             <li className="flex items-center gap-1.5">
               <span className="h-[3px] w-4 rounded bg-magenta" aria-hidden="true" /> wybrana trasa
             </li>
+            <li className="hidden sm:block">kółko myszy lub +/− przybliża, przeciąganie przesuwa</li>
           </ul>
         </section>
 
@@ -298,6 +299,7 @@ export default function App() {
                 <option value="price">najniższa cena</option>
                 <option value="discount">największy rabat</option>
                 <option value="date">najbliższy termin</option>
+                <option value="package">najtaniej z hotelem</option>
               </select>
             </label>
           </div>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { BedDouble, TrendingDown } from 'lucide-react';
-import { fetchRoute, type Deal, type Leg, type RouteCalendar } from '../lib/api';
-import { dayLong, dayShort, flagEmoji, money, nightsLabel, pct, tierLabel, time } from '../lib/format';
+import { BedDouble, Star, TrendingDown } from 'lucide-react';
+import { fetchRoute, type Deal, type DealHotel, type Leg, type RouteCalendar } from '../lib/api';
+import { dayShort, flagEmoji, money, nightsLabel, pct, tierLabel, time } from '../lib/format';
 import { PriceChart } from './PriceChart';
 
 export const dealDomId = (id: string) => `deal-${id.replace(/[^a-z0-9]/gi, '-')}`;
@@ -22,6 +22,109 @@ function LegLine({ leg, label }: { leg: Leg; label: string }) {
       </span>
       <span className="text-muted tabular-nums">{money(leg.price)}</span>
     </div>
+  );
+}
+
+const typeLabel: Record<string, string> = {
+  'Bed and Breakfast': 'B&B',
+  'Guest house': 'pensjonat',
+  Hostel: 'hostel',
+  Inn: 'zajazd',
+};
+
+function HotelSection({ deal: d, hotel: h }: { deal: Deal; hotel: DealHotel | null }) {
+  if (!d.stay || d.stay.nights < 1) return null;
+  const links = (
+    <div className="flex flex-wrap gap-2">
+      {d.hotelLinks.map((l) => (
+        <a
+          key={l.label}
+          href={l.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-lg border border-line-2 px-3 py-1.5 text-sm font-semibold text-ink hover:border-cyan"
+        >
+          {h?.exact ? `Więcej w ${l.label}` : l.label}
+        </a>
+      ))}
+    </div>
+  );
+  return (
+    <section className="rounded-lg border border-line" aria-label="Nocleg">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line px-3 py-2.5">
+        <p className="flex items-start gap-2 text-[15px] text-ink-2">
+          <BedDouble size={17} className="mt-0.5 shrink-0 text-ink-2" aria-hidden="true" />
+          <span>
+            Nocleg <span className="font-semibold text-ink">{dayShort(d.stay.checkIn)}</span> –{' '}
+            <span className="font-semibold text-ink">{dayShort(d.stay.checkOut)}</span>
+            <span className="ml-1.5 text-muted">{nightsLabel(d.stay.nights)}, pokój 2-os.</span>
+          </span>
+        </p>
+        {h && (
+          <p className="text-[15px] text-ink-2">
+            Lot + hotel{' '}
+            <span className="font-bold text-ink tabular-nums">
+              {h.exact ? '' : 'ok. '}
+              {money(h.perPerson)}
+            </span>{' '}
+            <span className="text-muted">na osobę</span>
+          </p>
+        )}
+      </header>
+
+      {h?.exact ? (
+        <ul className="divide-y divide-line">
+          {h.offers.map((o, i) => (
+            <li key={o.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5">
+              <span className="min-w-0">
+                <a
+                  href={o.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block truncate font-semibold text-ink hover:text-cyan"
+                >
+                  {o.name}
+                </a>
+                <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-muted">
+                  {o.rating != null && (
+                    <span className="inline-flex items-center gap-1 text-ink-2">
+                      <Star size={12} className="fill-current" aria-hidden="true" />
+                      {o.rating.toLocaleString('pl-PL')}
+                      {o.reviews != null && <span className="text-muted">({o.reviews.toLocaleString('pl-PL')} opinii)</span>}
+                    </span>
+                  )}
+                  {typeLabel[o.type] && <span>{typeLabel[o.type]}</span>}
+                  <span>najtaniej: {o.provider.replace(/\.com$/, '')}</span>
+                </span>
+              </span>
+              <span className="text-right">
+                <span className={`block font-bold tabular-nums ${i === 0 ? 'text-ink' : 'text-ink-2'}`}>{money(o.total)}</span>
+                <span className="block text-[13px] text-muted tabular-nums">{money(o.nightly)} / noc</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : h ? (
+        <p className="px-3 py-2.5 text-[15px] text-ink-2">
+          {h.soldOut > 0 && <>Sprawdzone hotele nie mają wolnych pokoi w tym terminie. </>}
+          Dobre hotele w tym mieście kosztują zwykle ok.{' '}
+          <span className="font-semibold text-ink">{money(h.stayTotal / h.nights)}</span> za noc, czyli ok.{' '}
+          <span className="font-semibold text-ink">{money(h.stayTotal)}</span> za ten pobyt. Ceny na dokładnie ten termin{' '}
+          {h.soldOut > 0 ? 'mogą być wyraźnie wyższe.' : 'pojawią się po najbliższym skanie.'}
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+        {links}
+        {h?.exact && (
+          <span className="text-[13px] text-muted">
+            {h.soldOut > 0 &&
+              `${h.soldOut} z ${h.soldOut + h.offers.length} sprawdzonych hoteli bez wolnych pokoi — termin jest popularny. `}
+            Ceny za pokój, bez opłat miejskich.
+          </span>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -81,13 +184,14 @@ export function DealRow({
               {flagEmoji(d.destination.countryCode)}
             </span>
           </span>
-          <span className="mt-1 block text-[15px] text-ink-2 sm:truncate">
+          {/* flex-wrap: na wąskim ekranie liczba nocy przechodzi do nowej linii zamiast nachodzić na cenę */}
+          <span className="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-[15px] text-ink-2">
             <span className="whitespace-nowrap">{dayShort(d.outbound.date)}</span>
             {d.inbound && (
               <>
-                <span className="mx-1.5 text-muted">do</span>
+                <span className="text-muted">do</span>
                 <span className="whitespace-nowrap">{dayShort(d.inbound.date)}</span>
-                <span className="ml-2 whitespace-nowrap text-muted">{nightsLabel(d.nights ?? 0)}</span>
+                <span className="ml-0.5 whitespace-nowrap text-muted">{nightsLabel(d.nights ?? 0)}</span>
               </>
             )}
           </span>
@@ -100,6 +204,15 @@ export function DealRow({
             )}
             {d.outbound.carrier && <span>, {d.outbound.carrier}</span>}
           </span>
+          {d.hotel && (
+            <span className="mt-0.5 flex items-center gap-1.5 text-[13px] text-ink-2">
+              <BedDouble size={13} className="shrink-0 text-muted" aria-hidden="true" />
+              <span className="truncate">
+                z hotelem {d.hotel.exact ? '' : 'ok. '}
+                <span className="font-semibold tabular-nums text-ink">{money(d.hotel.perPerson)}</span> na osobę
+              </span>
+            </span>
+          )}
         </span>
 
         <span className="text-right">
@@ -152,30 +265,7 @@ export function DealRow({
             )}
           </div>
 
-          {d.stay && d.stay.nights > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3">
-              <p className="flex items-start gap-2 text-[15px] text-ink-2">
-                <BedDouble size={17} className="mt-0.5 shrink-0 text-cyan" aria-hidden="true" />
-                <span>
-                  Nocleg od <span className="font-semibold text-ink">{dayLong(d.stay.checkIn)}</span> do{' '}
-                  <span className="font-semibold text-ink">{dayLong(d.stay.checkOut)}</span>
-                </span>
-              </p>
-              <div className="flex gap-2">
-                {d.hotelLinks.map((h) => (
-                  <a
-                    key={h.label}
-                    href={h.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded-lg border border-line-2 px-3 py-1.5 text-sm font-semibold text-ink hover:border-cyan"
-                  >
-                    {h.label}
-                  </a>
-                ))}
-              </div>
-            </div>
-          )}
+          <HotelSection deal={d} hotel={d.hotel} />
 
           <div className="flex flex-wrap items-center gap-2">
             {d.bookLink && (

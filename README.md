@@ -56,12 +56,12 @@ i uruchom `npm run check:travelpayouts`. Szczegóły w sekcji 4 dokumentacji.
 - `GET /api/routes/:origin/:dest?back=KRK` — kalendarz cen trasy w obie strony
 - `POST /api/scan` — uruchom skanowanie (status: `GET /api/scan`)
 
-## Hotele (kolejny etap)
+## Hotele
 
-Każda okazja tam i z powrotem ma już **okno pobytu dopasowane do lotów**
-(zameldowanie w dniu przylotu, wymeldowanie w dniu lotu powrotnego) i linki do Booking.com/Airbnb z tymi datami.
-Kontrakt dla dostawców cen hoteli jest w `server/src/hotels/index.ts` (`HotelProvider`) — po podpięciu API
-można liczyć cenę pakietu lot + hotel i oceniać okazje łącznie.
+Każda okazja tam i z powrotem ma **termin pobytu dopasowany do lotów** (zameldowanie w dniu przylotu,
+wymeldowanie w dniu lotu powrotnego). Skan pobiera ceny 3 dobrze ocenianych hoteli na ten termin
+z Xotelo (Booking.com, Agoda, Trip.com; darmowe, bez klucza), a strona pokazuje koszt wyjazdu z hotelem
+na osobę. Szczegóły w sekcji 11 dokumentacji.
 
 ## Struktura
 
@@ -77,7 +77,7 @@ server/src/
   providers/travelpayouts.ts  źródło Aviasales (opcjonalne)
   hotels/index.ts       okno pobytu, linki do hoteli, interfejs pod API hoteli
   cli.ts                npm run scan
-web/src/                React + Tailwind (radar kierunków, filtry, lista okazji, kalendarz cen)
+web/src/                React + Tailwind (mapa kierunków, filtry, lista okazji, hotele, kalendarz cen)
 ```
 
 Wymaga Node.js ≥ 23.6 (TypeScript uruchamiany natywnie, wbudowany SQLite).

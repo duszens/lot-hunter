@@ -5,6 +5,7 @@ import { db, getAirports } from './db.ts';
 import { todayPL } from './dates.ts';
 import * as engine from '../../shared/engine.ts';
 import type { Dataset, DealQuery, Fare } from '../../shared/engine.ts';
+import { loadHotelData } from './hotels/xotelo.ts';
 
 export type { Deal, DealQuery, Leg } from '../../shared/engine.ts';
 
@@ -45,7 +46,12 @@ export function loadDataset(today = todayPL()): Dataset {
   const history = db
     .prepare('SELECT origin, dest, price FROM fare_history WHERE observed_at >= ?')
     .all(since) as { origin: string; dest: string; price: number }[];
-  return { airports: getAirports(), calendars, baselines: engine.computeBaselines(calendars, history) };
+  return {
+    airports: getAirports(),
+    calendars,
+    baselines: engine.computeBaselines(calendars, history),
+    hotels: loadHotelData(today),
+  };
 }
 
 export function findDeals(q: DealQuery) {

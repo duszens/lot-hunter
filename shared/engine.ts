@@ -9,6 +9,7 @@
  */
 import { addDays, diffDays } from './dates.ts';
 import { hotelSearchLinks, ryanairReturnLink, stayWindow } from './links.ts';
+import { hotelsForStay, type DealHotel, type HotelData } from './hotels.ts';
 
 export interface Airport {
   code: string;
@@ -45,6 +46,8 @@ export interface Dataset {
   calendars: Calendars;
   /** Typowa cena w jedną stronę dla każdego kierunku. */
   baselines: Map<string, number>;
+  /** Ceny hoteli na terminy pobytu (opcjonalnie). */
+  hotels?: HotelData;
 }
 
 export interface DealQuery {
@@ -61,7 +64,7 @@ export interface DealQuery {
   mixAirports: boolean; // wylot z KTW, powrót do KRK (i odwrotnie)
   minDiscount: number; // 0..1
   perRoute: number;
-  sort: 'score' | 'price' | 'date' | 'discount';
+  sort: 'score' | 'price' | 'date' | 'discount' | 'package';
   limit: number;
 }
 
@@ -98,6 +101,8 @@ export interface Deal {
   bookLink: string | null;
   stay: { checkIn: string; checkOut: string; nights: number } | null;
   hotelLinks: { label: string; url: string }[];
+  /** Hotele na termin pobytu i koszt wyjazdu na osobę (lot + pół pokoju 2-os.). */
+  hotel: DealHotel | null;
 }
 
 export interface RouteCalendar {
@@ -221,7 +226,7 @@ export function findDeals(data: Dataset, q: DealQuery, today: string): { deals: 
         candidates++;
         const discount = 1 - f.price / baseOut;
         const pct = percentileIn(prices, f.price);
-        routeDeals.push(buildDeal(q, airports, o, d, null, f, null, baseOut, discount, pct));
+        routeDeals.push(buildDeal(q, data, o, d, null, f, null, baseOut, discount, pct));
       }
     } else {
       const returnHomes = q.mixAirports ? [...origins] : [o];
@@ -258,7 +263,7 @@ export function findDeals(data: Dataset, q: DealQuery, today: string): { deals: 
         candidates++;
         const discount = 1 - b.total / typical;
         const pct = percentileIn(totals, b.total);
-        routeDeals.push(buildDeal(q, airports, o, d, b.ret.dest, b.out, b.ret, typical, discount, pct));
+        routeDeals.push(buildDeal(q, data, o, d, b.ret.dest, b.out, b.ret, typical, discount, pct));
       }
     }
 
@@ -278,11 +283,15 @@ export function findDeals(data: Dataset, q: DealQuery, today: string): { deals: 
     all.push(...picked);
   }
 
+  for (const x of all) x.hotel = hotelsForStay(data.hotels, x.destination.code, x.destination.city, x.stay, x.price);
+
   const sorters: Record<DealQuery['sort'], (a: Deal, b: Deal) => number> = {
     score: (a, b) => b.score - a.score || a.price - b.price,
     price: (a, b) => a.price - b.price,
     date: (a, b) => a.outbound.date.localeCompare(b.outbound.date) || a.price - b.price,
     discount: (a, b) => b.discount - a.discount,
+    // najtańszy wyjazd z noclegiem na osobę; okazje bez cen hoteli na końcu
+    package: (a, b) => (a.hotel?.perPerson ?? Infinity) - (b.hotel?.perPerson ?? Infinity) || a.price - b.price,
   };
   all.sort(sorters[q.sort]);
   return { deals: all.slice(0, q.limit), candidates };
@@ -290,7 +299,7 @@ export function findDeals(data: Dataset, q: DealQuery, today: string): { deals: 
 
 function buildDeal(
   q: DealQuery,
-  airports: Map<string, Airport>,
+  data: Dataset,
   o: string,
   d: string,
   backTo: string | null,
@@ -300,6 +309,7 @@ function buildDeal(
   discount: number,
   percentile: number,
 ): Deal {
+  const airports = data.airports;
   const price = Math.round((out.price + (ret?.price ?? 0)) * 100) / 100;
   const drop = (f: Fare | null) => (f?.prevPrice && f.prevPrice > f.price ? f.prevPrice - f.price : 0);
   const origin = ref(airports.get(o), o);
@@ -335,6 +345,7 @@ function buildDeal(
     bookLink,
     stay,
     hotelLinks: stay ? hotelSearchLinks(destination.city, destination.countryCode, stay) : [],
+    hotel: null, // uzupełniane w findDeals tylko dla wybranych okazji
   };
 }
 

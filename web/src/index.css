@@ -22,6 +22,12 @@
   --amber: #f5b547;
   --bar: #2f4555;
   --bar-hover: #6f8798;
+  /* mapa: morze ciemniejsze od tła paneli, ląd wyraźnie jaśniejszy, Polska wyróżniona */
+  --sea: #0a1117;
+  --sea-glow: #102030;
+  --land: #1d2c38;
+  --land-home: #2a4053;
+  --land-line: #3b5163;
   color-scheme: dark;
 }
 
