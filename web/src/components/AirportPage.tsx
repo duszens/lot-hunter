@@ -650,7 +650,7 @@ function TransferMap({
     if (fitted.current !== key) {
       const first = fitted.current === '';
       fitted.current = key;
-      m.fitBounds(bounds, { padding: { top: 60, bottom: 40, left: 60, right: 60 }, maxZoom: 15, duration: first ? 0 : 600 });
+      m.fitBounds(bounds, { padding: { top: 60, bottom: 40, left: 110, right: 110 }, maxZoom: 15, duration: first ? 0 : 600 });
     }
   }, [ready, airport, center, rows, selected, hotel, hotels]);
 
