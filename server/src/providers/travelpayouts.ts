@@ -288,7 +288,9 @@ const kmBetween = (a: Airport | null, b: Airport | null) => {
 export const travelpayoutsConn: FlightProvider = {
   id: 'tp-conn',
   label: 'Aviasales (bilety z przesiadką)',
-  enabled: () => Boolean(config.travelpayoutsToken),
+  // Wyłączone (2026-11-19): Aviasales ma dla tych tras ceny tylko na 1–4 dni w pół roku, więc nie powstają z nich
+  // okazje tam i z powrotem. Włączenie na próbę: TP_CONN=1.
+  enabled: () => Boolean(config.travelpayoutsToken) && process.env.TP_CONN === '1',
 
   async scan(ctx) {
     await loadReference();

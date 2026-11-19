@@ -452,7 +452,13 @@ ostrzeżenie o osobnych biletach i cztery przyciski rezerwacji.
 Ograniczenie: znamy tylko najtańszy lot dnia na każdym odcinku, więc przesiadki bywają długie — inny lot tego
 samego dnia (droższy) mógłby dać krótszą.
 
-### Bilety z przesiadką u przewoźnika (Travelpayouts, dostawca `tp-conn`)
+### Bilety z przesiadką u przewoźnika (Travelpayouts, dostawca `tp-conn`) — WYŁĄCZONE
+
+**Stan (2026-11-19): wyłączone.** Pierwsze skany dały 32 trasy do 23 kierunków, ale z cenami tylko na 1–4 dni
+w ciągu pół roku (cache Aviasales zawiera tylko to, czego ktoś szukał), więc silnik nie składał z nich żadnej okazji
+tam i z powrotem. Kod zostaje; włączenie na próbę: zmienna `TP_CONN=1` (np. w kroku skanu w workflow). Przy wyłączonym
+źródle skan usuwa jego stare ceny z bazy. Możliwy powrót: pokazywać te kierunki jako „od X zł” z linkiem do Aviasales
+zamiast jako okazje.
 
 Uzupełnienie przesiadek „zrób to sam”: jeden bilet z jedną przesiadką (np. LOT przez Warszawę, Lufthansa przez
 Monachium) — przewoźnik odpowiada za przesiadkę, bagaż nadawany jest do celu. Dostawca `travelpayoutsConn`
