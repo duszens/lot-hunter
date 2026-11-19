@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { SlidersHorizontal } from 'lucide-react';
+import { RotateCcw, SlidersHorizontal } from 'lucide-react';
 import type { Filters as F, Meta } from '../lib/api';
 import { money, monthLabel } from '../lib/format';
 
@@ -53,10 +53,13 @@ export function Filters({
   value,
   onChange,
   transfers,
+  onReset,
 }: {
   meta: Meta | null;
   value: F;
   onChange: (f: F) => void;
+  /** Przywraca domyślne filtry (null = filtry już są domyślne, przycisk ukryty). */
+  onReset: (() => void) | null;
   /** Szacunek dojazdu na lotniska z miasta wybranego w „Twój wyjazd” (pusty = nie wybrano). */
   transfers: Record<string, { cost: number; minutes: number | null }>;
 }) {
@@ -95,9 +98,27 @@ export function Filters({
             value={value.tripType}
             onChange={(v) => set('tripType', v)}
             options={[
-              { value: 'return', label: 'Tam i z powrotem' },
-              { value: 'openjaw', label: <span title="Przylot do jednego miasta, powrót z innego">Objazdówka</span> },
-              { value: 'oneway', label: 'W jedną stronę' },
+              // na wąskim ekranie krótsze nazwy, żeby cztery opcje zmieściły się w jednym rzędzie
+              { value: 'return', label: <><span className="sm:hidden">Powrót</span><span className="hidden sm:inline">Tam i z powrotem</span></> },
+              {
+                value: 'openjaw',
+                label: (
+                  <span title="Przylot do jednego miasta, powrót z innego">
+                    <span className="sm:hidden">Objazd</span>
+                    <span className="hidden sm:inline">Objazdówka</span>
+                  </span>
+                ),
+              },
+              { value: 'oneway', label: <><span className="sm:hidden">1 strona</span><span className="hidden sm:inline">W jedną stronę</span></> },
+              {
+                value: 'connect',
+                label: (
+                  <span title="Kierunki bez lotu bezpośredniego: dwa osobne bilety Ryanair z przesiadką w Alicante, Charleroi lub Bergamo">
+                    <span className="sm:hidden">Przesiadka</span>
+                    <span className="hidden sm:inline">Z przesiadką</span>
+                  </span>
+                ),
+              },
             ]}
           />
         </Field>
@@ -199,6 +220,18 @@ export function Filters({
             <span className="grid size-5 place-items-center rounded-full bg-cyan text-xs font-bold text-bg">{extraActive}</span>
           )}
         </button>
+
+        {onReset && (
+          <button
+            type="button"
+            onClick={onReset}
+            title="Przywraca domyślne ustawienia wszystkich filtrów (Twój wyjazd zostaje bez zmian)"
+            className="flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-[15px] font-semibold text-ink-2 hover:border-amber hover:text-ink"
+          >
+            <RotateCcw size={15} aria-hidden="true" />
+            Wyczyść filtry
+          </button>
+        )}
       </div>
 
       {more && (

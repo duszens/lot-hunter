@@ -20,6 +20,8 @@ export interface GeoAirport {
   extra?: boolean;
   /** Kierunek: lotniska wylotu, z których są loty. */
   from?: string[];
+  /** Kierunek z przesiadką: lotniska przesiadkowe. */
+  via?: string[];
 }
 
 export interface ScanState {
@@ -48,6 +50,8 @@ export interface Meta {
   shared?: string[];
   /** Kursy walut w krajach docelowych (NBP) — klucz: kod kraju. */
   fx?: Record<string, FxInfo>;
+  /** Kierunki dostępne tylko z przesiadką (via = lotniska przesiadkowe); odcinki w pliku data/hubs.json. */
+  viaDestinations?: GeoAirport[];
 }
 
 export interface FxInfo {
@@ -92,9 +96,20 @@ export interface StaticFile {
 }
 
 const defaultLink = (provider: string, o: string, d: string, date: string) =>
-  provider === 'ryanair' ? ryanairOneWayLink(o, d, date) : null;
+  provider.startsWith('ryanair') ? ryanairOneWayLink(o, d, date) : null;
 
-export function encodeStatic(data: Dataset, meta: Meta): StaticFile {
+/** Plik z odcinkami z/do lotnisk przesiadkowych (wczytywany dopiero przy wyborze „Z przesiadką”). */
+export interface HubsFile {
+  version: 1;
+  generatedAt: string;
+  providers: string[];
+  routes: Record<string, FareTuple[]>;
+}
+
+/** Trasa należy do pliku głównego, gdy jeden z końców jest naszym lotniskiem; pozostałe to odcinki przesiadek. */
+export const isHomeRoute = (key: string, origins: string[]) => key.split('-').some((c) => origins.includes(c));
+
+export function encodeStatic(data: Dataset, meta: Meta, keep: (key: string) => boolean = () => true): StaticFile {
   const genDay = new Date().toISOString().slice(0, 10);
   const providers: string[] = [];
   const providerIdx = (p: string) => {
@@ -103,6 +118,7 @@ export function encodeStatic(data: Dataset, meta: Meta): StaticFile {
   };
   const routes: StaticFile['routes'] = {};
   for (const [key, days] of data.calendars) {
+    if (!keep(key)) continue;
     const [o, d] = key.split('-');
     routes[key] = [...days.values()]
       .sort((a, b) => a.date.localeCompare(b.date))
@@ -140,6 +156,18 @@ export function decodeStatic(file: StaticFile, today: string): Dataset {
       { code, name, city, country, countryCode, lat, lon, tz: tz ?? null },
     ]),
   );
+  return {
+    airports,
+    calendars: buildCalendars(decodeFares(file), today),
+    baselines: new Map(Object.entries(file.baselines)),
+    hotels: file.hotels,
+    fx: file.meta.fx,
+    homeAirports: file.meta.origins.map((o) => o.code),
+  };
+}
+
+/** Loty z pliku (główny albo z odcinkami przesiadek). */
+export function decodeFares(file: Pick<StaticFile, 'generatedAt' | 'providers' | 'routes'>): Fare[] {
   const fares: Fare[] = [];
   for (const [key, rows] of Object.entries(file.routes)) {
     const [origin, dest] = key.split('-');
@@ -162,11 +190,5 @@ export function decodeStatic(file: StaticFile, today: string): Dataset {
       });
     }
   }
-  return {
-    airports,
-    calendars: buildCalendars(fares, today),
-    baselines: new Map(Object.entries(file.baselines)),
-    hotels: file.hotels,
-    fx: file.meta.fx,
-  };
+  return fares;
 }

@@ -27,6 +27,11 @@ export const config = {
   origins: list(process.env.ORIGINS || 'KTW,KRK,WRO,OSR,RZE'),
   /** Główne lotniska — domyślne na stronie; dla nich skanujemy hotele i robimy karty udostępniania. */
   homeOrigins: list(process.env.HOME_ORIGINS || 'KTW,KRK'),
+  /**
+   * Lotniska przesiadkowe (osobne bilety Ryanair). Strefa Schengen — bez kontroli paszportowej przy przesiadce.
+   * Alicante, Charleroi i Bergamo dają razem ok. 80 kierunków bez lotu bezpośredniego z naszych lotnisk.
+   */
+  hubs: list(process.env.HUBS ?? 'ALC,CRL,BGY'),
   horizonDays: num(process.env.HORIZON_DAYS, 180),
   scanIntervalHours: num(process.env.SCAN_INTERVAL_HOURS, 6),
   currency: 'PLN',

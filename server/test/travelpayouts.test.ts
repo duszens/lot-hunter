@@ -54,6 +54,8 @@ function makeCtx() {
   const logs: string[] = [];
   const ctx: Ctx = {
     origins: ['KTW'],
+    homeAirports: ['KTW'],
+    directDests: new Set(),
     dateFrom: '2026-12-01',
     dateTo: '2026-12-31',
     currency: 'PLN',

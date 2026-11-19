@@ -37,7 +37,7 @@ ${Object.keys(climate)
 };
 `,
   );
-const todo = data.meta.destinations.filter((d) => d.lat != null && !climate[d.code]);
+const todo = [...data.meta.destinations, ...(data.meta.viaDestinations ?? [])].filter((d) => d.lat != null && !climate[d.code]);
 console.log(`kierunków: ${data.meta.destinations.length}, do pobrania: ${todo.length}`);
 
 const round1 = (x) => Math.round(x * 10) / 10;

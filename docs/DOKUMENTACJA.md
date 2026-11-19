@@ -51,6 +51,7 @@ Skopiuj `.env.example` do `.env`. Wszystkie pola są opcjonalne.
 |---|---|---|
 | `PORT`, `HOST` | `8787`, `127.0.0.1` | adres serwera |
 | `ORIGINS` | `KTW,KRK,WRO,OSR,RZE` | wszystkie skanowane lotniska wylotu (kody IATA) |
+| `HUBS` | `ALC,CRL,BGY` | lotniska przesiadkowe dla „Z przesiadką” (puste = wyłączone) |
 | `HOME_ORIGINS` | `KTW,KRK` | główne lotniska: domyślne na stronie, dla nich hotele i karty udostępniania |
 | `HORIZON_DAYS` | `180` | jak daleko w przód szukać lotów |
 | `SCAN_INTERVAL_HOURS` | `6` | co ile godzin odświeżać ceny |
@@ -420,6 +421,37 @@ Szacunek dojazdu: pierwsze 60 km 55 km/h, dalej 90 km/h. Hotele i karty udostęp
 **Zaskocz mnie**: losuje okazję z bieżącej listy (waga = ocena²), otwiera ją i pokazuje powody: rabat, pogoda,
 woda, dni zwiedzania, urlop, ceny na miejscu.
 
+### Przesiadki „zrób to sam” (rodzaj podróży „Z przesiadką”)
+
+Kierunki bez lotu bezpośredniego z naszych lotnisk, osiągalne dwoma osobnymi biletami Ryanair z przesiadką
+w Alicante, Charleroi lub Bergamo (`HUBS`, domyślnie `ALC,CRL,BGY`).
+
+**Dlaczego te źródła i lotniska.** Sprawdzone darmowe opcje: Kiwi Tequila (zamknięte dla nowych kont),
+Amadeus Self-Service (wygaszany, limit ok. 2000 zapytań/mies.), Skyscanner (tylko partnerzy), Travelpayouts
+(ma bilety z przesiadką, ale to połączenia sprzedawane przez linie, z pamięci podręcznej i rzadkie). Jedyne darmowe
+i pełne źródło do składania przesiadek samemu to te same publiczne kalendarze Ryanair, z których korzysta strona.
+Lotniska przesiadkowe wybrane tak, żeby dawały najwięcej nowych kierunków i leżały w strefie Schengen: Londyn
+Stansted dawałby więcej, ale przesiadka na osobnych biletach oznacza tam kontrolę graniczną i od 2025 r. brytyjską
+ETA dla obywateli UE.
+
+**Koszt i limity.** Dostawca `ryanair-hubs` (`server/src/providers/ryanair.ts`) pobiera kalendarze
+hub ↔ kierunek tylko dla kierunków bez lotu bezpośredniego: ok. 240 kalendarzy, ok. 20 s, tylko w pełnym skanie
+co 6 h (`SKIP_HUBS=1` w pozostałych), więc zużycie GitHub Actions rośnie o kilka minut miesięcznie. Ceny tego
+dostawcy nie są kasowane przez częstszy skan zwykłych tras (osobny `provider`). Odcinki trafiają do osobnego pliku
+`data/hubs.json` (ok. 200 KB po kompresji), pobieranego dopiero po wybraniu „Z przesiadką” — główny plik się nie
+zmienia.
+
+**Składanie** (`shared/connections.ts`): dla każdego dnia najtańsza kombinacja nasz lot → hub → kierunek
+(i z powrotem), z czasem na przesiadkę 3–23 h (każda godzina ponad 4 h „kosztuje” 10 zł przy wyborze, więc krótsza
+przesiadka wygrywa przy podobnej cenie). Odrzucane: objazd dłuższy niż 1,35 × lot bezpośredni (Katowice →
+Alicante → Hamburg), lotniska w Polsce i miasta, do których mamy lot bezpośredni (np. inne lotnisko Londynu).
+Typowa cena = suma typowych cen obu odcinków. Wynik idzie do tego samego silnika co zwykłe wyjazdy (rabat, ocena,
+czas na miejscu, pogoda, budżet). W szczegółach: oba odcinki z czasem przesiadki (na bursztynowo nocne i ponad 8 h),
+ostrzeżenie o osobnych biletach i cztery przyciski rezerwacji.
+
+Ograniczenie: znamy tylko najtańszy lot dnia na każdym odcinku, więc przesiadki bywają długie — inny lot tego
+samego dnia (droższy) mógłby dać krótszą.
+
 ## 14. Ograniczenia i rozwiązywanie problemów
 
 - Ceny są za osobę, w jedną stronę, bez bagażu rejestrowanego. Przed zakupem trzeba je sprawdzić u przewoźnika.
@@ -444,4 +476,5 @@ woda, dni zwiedzania, urlop, ceny na miejscu.
 | Czas na miejscu liczony z godzin lotów, nie z liczby nocy | wylot o 22:00 i powrót o 6:00 to formalnie 2 noce, ale prawie bez zwiedzania |
 | Poziom cen z Eurostatu i Banku Światowego zamiast serwisów kosztów życia | darmowe, oficjalne, porównywalne między krajami; dane roczne wystarczą |
 | Okoliczne lotniska domyślnie wyłączone, dojazd zawsze liczony | lista dla KTW/KRK bez zmian, a dalsze lotnisko wygrywa tylko, gdy oszczędność pokrywa dojazd |
+| Przesiadki z kalendarzy Ryanair przez huby Schengen, odcinki w osobnym pliku | jedyne darmowe pełne źródło; bez kontroli granicznej; strona nie pobiera danych, których użytkownik nie potrzebuje |
 | Wersja statyczna + GitHub Actions zamiast serwera | hosting seohost (SH 1) nie uruchamia Node; silnik okazji działa w przeglądarce, skan na GitHubie za darmo (loty co 2 h, hotele co 6 h) |

@@ -7,6 +7,7 @@ import { getJson } from '../http.ts';
 import { chunkRange } from '../dates.ts';
 import type { Airport, DailyFare, FlightProvider } from './types.ts';
 import { ryanairOneWayLink } from '../../../shared/links.ts';
+import { config } from '../config.ts';
 
 const ROUTES_URL = (iata: string) => `https://www.ryanair.com/api/views/locate/searchWidget/routes/pl/airport/${iata}`;
 const CALENDAR_URL = (o: string, d: string, from: string, to: string, cur: string) =>
@@ -66,51 +67,65 @@ export const ryanair: FlightProvider = {
   id: 'ryanair',
   label: 'Ryanair',
   enabled: () => true,
-
-  async scan(ctx) {
-    for (const origin of ctx.origins) {
-      let routes: RouteRow[];
-      try {
-        routes = await ctx.run(() => getJson<RouteRow[]>(ROUTES_URL(origin)));
-      } catch (e) {
-        ctx.log(`ryanair: nie udało się pobrać tras z ${origin}: ${(e as Error).message}`);
-        continue;
-      }
-      // Tylko loty bezpośrednie obsługiwane przez Ryanair
-      const direct = routes.filter((r) => r.operator === 'FR' && !r.connectingAirport);
-      ctx.log(`ryanair: ${origin} → ${direct.length} tras`);
-      ctx.progress(direct.length * 2, 0);
-
-      await Promise.all(
-        direct.map(async (r) => {
-          const a = r.arrivalAirport;
-          const airport: Airport = {
-            code: a.code,
-            name: a.name,
-            city: a.city?.name ?? a.name,
-            country: a.country?.name ?? '',
-            countryCode: (a.country?.code ?? '').toLowerCase(),
-            lat: a.coordinates?.latitude ?? null,
-            lon: a.coordinates?.longitude ?? null,
-            tz: a.timeZone,
-          };
-          ctx.saveAirport(airport);
-
-          for (const [o, d] of [
-            [origin, a.code],
-            [a.code, origin],
-          ]) {
-            try {
-              const fares = await ctx.run(() => fetchCalendar(o, d, ctx.dateFrom, ctx.dateTo, ctx.currency));
-              ctx.save({ origin: o, dest: d, fares });
-            } catch (e) {
-              ctx.log(`ryanair: ${o}-${d} błąd: ${(e as Error).message}`);
-            } finally {
-              ctx.progress(0, 1);
-            }
-          }
-        }),
-      );
-    }
-  },
+  scan: (ctx) => scanFrom(ctx, ctx.origins, () => true),
 };
+
+/**
+ * Drugie odcinki przesiadek: z lotnisk przesiadkowych (np. Alicante) do kierunków, do których nie ma lotu
+ * bezpośredniego z naszych lotnisk — w obie strony. Osobny dostawca, bo skanowany rzadziej (co 6 h):
+ * jego ceny nie są usuwane przez częstszy skan zwykłych tras.
+ */
+export const ryanairHubs: FlightProvider = {
+  id: 'ryanair-hubs',
+  label: 'Ryanair (przesiadki)',
+  enabled: () => config.hubs.length > 0 && process.env.SKIP_HUBS !== '1',
+  scan: (ctx) =>
+    scanFrom(ctx, config.hubs, (dest) => !ctx.homeAirports.includes(dest) && !ctx.directDests.has(dest)),
+};
+
+async function scanFrom(ctx: Parameters<FlightProvider['scan']>[0], froms: string[], keep: (dest: string) => boolean) {
+  for (const origin of froms) {
+    let routes: RouteRow[];
+    try {
+      routes = await ctx.run(() => getJson<RouteRow[]>(ROUTES_URL(origin)));
+    } catch (e) {
+      ctx.log(`ryanair: nie udało się pobrać tras z ${origin}: ${(e as Error).message}`);
+      continue;
+    }
+    // Tylko loty bezpośrednie obsługiwane przez Ryanair
+    const direct = routes.filter((r) => r.operator === 'FR' && !r.connectingAirport && keep(r.arrivalAirport.code));
+    ctx.log(`ryanair: ${origin} → ${direct.length} tras`);
+    ctx.progress(direct.length * 2, 0);
+
+    await Promise.all(
+      direct.map(async (r) => {
+        const a = r.arrivalAirport;
+        const airport: Airport = {
+          code: a.code,
+          name: a.name,
+          city: a.city?.name ?? a.name,
+          country: a.country?.name ?? '',
+          countryCode: (a.country?.code ?? '').toLowerCase(),
+          lat: a.coordinates?.latitude ?? null,
+          lon: a.coordinates?.longitude ?? null,
+          tz: a.timeZone,
+        };
+        ctx.saveAirport(airport);
+
+        for (const [o, d] of [
+          [origin, a.code],
+          [a.code, origin],
+        ]) {
+          try {
+            const fares = await ctx.run(() => fetchCalendar(o, d, ctx.dateFrom, ctx.dateTo, ctx.currency));
+            ctx.save({ origin: o, dest: d, fares });
+          } catch (e) {
+            ctx.log(`ryanair: ${o}-${d} błąd: ${(e as Error).message}`);
+          } finally {
+            ctx.progress(0, 1);
+          }
+        }
+      }),
+    );
+  }
+}

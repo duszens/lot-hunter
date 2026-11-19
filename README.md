@@ -39,7 +39,9 @@ Inne komendy: `npm run check:travelpayouts` (test tokenu), `npm test`, `npm run 
 - temperatura morza i długość dnia (filtry „woda w morzu”, „długość dnia”, podpisy „morze” na mapie),
 - budżet na osobę „wszystko w cenie” (loty, bagaż, dojazd, nocleg, wydatki na miejscu),
 - poziom cen w kraju i siła złotego względem roku temu (Eurostat, Bank Światowy, NBP),
-- okoliczne lotniska (Wrocław, Ostrawa, Rzeszów) z kosztem dojazdu, przycisk „Zaskocz mnie”.
+- okoliczne lotniska (Wrocław, Ostrawa, Rzeszów) z kosztem dojazdu, przycisk „Zaskocz mnie”,
+- przesiadki „zrób to sam” (osobne bilety Ryanair przez Alicante, Charleroi, Bergamo) do kierunków bez lotu bezpośredniego,
+- „Wyczyść filtry” jednym kliknięciem.
 
 Szczegóły w sekcji 12 dokumentacji.
 

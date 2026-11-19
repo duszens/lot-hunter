@@ -2,6 +2,7 @@
  * Okazje na serwerze: wczytuje dane z SQLite i przekazuje je do wspólnego silnika (shared/engine.ts).
  */
 import { db, getAirports } from './db.ts';
+import { config } from './config.ts';
 import { todayPL } from './dates.ts';
 import * as engine from '../../shared/engine.ts';
 import type { Dataset, DealQuery, Fare } from '../../shared/engine.ts';
@@ -63,6 +64,7 @@ export function loadDataset(today = todayPL()): Dataset {
     calendars,
     baselines: engine.computeBaselines(calendars, history),
     hotels: loadHotelData(today),
+    homeAirports: config.origins,
   };
 }
 

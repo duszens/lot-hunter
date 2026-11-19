@@ -113,9 +113,25 @@ function ShareButton({ deal: d }: { deal: Deal }) {
   );
 }
 
+const hm = (min: number) => `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`;
+
 function LegLine({ leg, label }: { leg: Leg; label: string }) {
   const dep = time(leg.depTime);
   const arr = time(leg.arrTime);
+  if (leg.via) {
+    const [a, b] = leg.via.legs;
+    const overnight = a.date !== b.date;
+    return (
+      <div className="space-y-0.5">
+        <LegLine leg={{ ...a, via: null }} label={label} />
+        <p className={`pl-[4.7rem] text-[13px] ${overnight || leg.via.layoverMin > 8 * 60 ? 'text-amber' : 'text-muted'}`}>
+          przesiadka w {leg.via.hub.city} ({leg.via.hub.code}): {hm(leg.via.layoverMin)}
+          {overnight ? ', z noclegiem' : ''}
+        </p>
+        <LegLine leg={{ ...b, via: null }} label="" />
+      </div>
+    );
+  }
   return (
     <div className="grid grid-cols-[4.2rem_minmax(0,1fr)_auto] items-baseline gap-2 text-[15px]">
       <span className="text-muted">{label}</span>
@@ -594,6 +610,14 @@ export function DealRow({
               {tierLabel[d.tier]}: {pct(d.discount)} taniej niż typowa cena tej trasy ({money(d.typicalPrice)})
               {d.distanceKm ? `, ${d.distanceKm.toLocaleString('pl-PL')} km` : ''}.
             </p>
+            {d.tripType === 'connect' && (
+              <p className="rounded-md border border-amber/40 bg-amber/5 px-2.5 py-2 text-[13px] text-ink-2">
+                <span className="font-semibold text-amber">Osobne bilety.</span> Każdy lot kupujesz oddzielnie. Gdy pierwszy się
+                spóźni i nie zdążysz na drugi, linia nie przebuksuje Cię za darmo — dlatego liczymy co najmniej 3 h na
+                przesiadkę. Bagaż rejestrowany odbierasz i nadajesz ponownie; przy locie z samym bagażem kabinowym jest
+                prościej. Przesiadka w strefie Schengen — bez kontroli paszportowej.
+              </p>
+            )}
             {d.returnFrom && (
               <p className="text-[13px] text-ink-2">
                 Objazdówka: przylot do <span className="font-semibold text-ink">{d.destination.city}</span>, powrót z{' '}
@@ -630,8 +654,29 @@ export function DealRow({
 
           <HotelSection deal={d} hotel={d.hotel} />
 
+          {d.tripType === 'connect' && (
+            <div className="flex flex-wrap items-center gap-2">
+              {[...(d.outbound.via?.legs ?? []), ...(d.inbound?.via?.legs ?? [])].map(
+                (l, i) =>
+                  l.link && (
+                    <a
+                      key={`${l.from}-${l.to}-${l.date}`}
+                      href={l.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`rounded-lg px-3 py-2 text-[14px] font-bold ${
+                        i === 0 ? 'bg-cyan text-bg hover:brightness-110' : 'border border-cyan text-cyan hover:bg-cyan/10'
+                      }`}
+                    >
+                      Bilet {i + 1}: <span className="font-mono">{l.from}</span>→<span className="font-mono">{l.to}</span>{' '}
+                      {money(l.price)}
+                    </a>
+                  ),
+              )}
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
-            {d.bookLink && (
+            {d.tripType !== 'connect' && d.bookLink && (
               <a
                 href={d.bookLink}
                 target="_blank"
@@ -641,7 +686,7 @@ export function DealRow({
                 {d.inbound && d.bookLink !== d.outbound.link ? 'Zarezerwuj oba loty' : 'Zarezerwuj wylot'}
               </a>
             )}
-            {d.inbound && d.bookLink === d.outbound.link && d.inbound.link && (
+            {d.tripType !== 'connect' && d.inbound && d.bookLink === d.outbound.link && d.inbound.link && (
               <a
                 href={d.inbound.link}
                 target="_blank"

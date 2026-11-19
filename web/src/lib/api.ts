@@ -5,6 +5,8 @@
  *   przez GitHub Actions, a okazje liczy w przeglądarce ten sam silnik co serwer.
  */
 import {
+  buildCalendars,
+  connectionsFor,
   findDeals,
   routeCalendar,
   weekendGrid,
@@ -16,7 +18,7 @@ import {
   type TripType,
   type WeekendGrid,
 } from '../../../shared/engine';
-import { decodeStatic, type Meta, type ScanState, type StaticFile } from '../../../shared/static-data';
+import { decodeFares, decodeStatic, type HubsFile, type Meta, type ScanState, type StaticFile } from '../../../shared/static-data';
 import { addDays, todayPL } from '../../../shared/dates';
 import { longWeekends, type LongWeekend } from '../../../shared/holidays';
 import type { TripSettings } from '../../../shared/trip';
@@ -173,6 +175,30 @@ function loadStatic() {
   return staticData;
 }
 
+/**
+ * Przesiadki: odcinki z lotnisk przesiadkowych są w osobnym pliku (ok. 200 KB), pobieranym dopiero przy
+ * pierwszym wyborze „Z przesiadką”. Trasy z przesiadką liczone raz i zapamiętywane w zbiorze danych.
+ */
+let hubsLoaded: Promise<void> | null = null;
+function loadHubs(data: Dataset) {
+  hubsLoaded ??= fetch(`${import.meta.env.BASE_URL}data/hubs.json`, { cache: 'no-cache' })
+    .then((r) => {
+      if (!r.ok) throw new Error(`Nie udało się wczytać przesiadek (kod ${r.status})`);
+      return r.json() as Promise<HubsFile>;
+    })
+    .then((hubs) => {
+      const today = todayPL();
+      const all = buildCalendars([...[...data.calendars.values()].flatMap((m) => [...m.values()]), ...decodeFares(hubs)], today);
+      // trasy z przesiadką liczymy na pełnych kalendarzach, wynik zostaje w głównym zbiorze danych
+      data.connections = connectionsFor({ ...data, calendars: all, connections: undefined });
+    })
+    .catch((e) => {
+      hubsLoaded = null;
+      throw e;
+    });
+  return hubsLoaded;
+}
+
 /* ---------- API ---------- */
 
 /** Okazje, które mają stronę udostępniania z podglądem (o/<slug>.html). */
@@ -187,6 +213,7 @@ export const fetchMeta = (): Promise<Meta> =>
 export async function fetchDeals(f: Filters, trip: TripSettings | undefined, signal?: AbortSignal): Promise<DealsResult> {
   if (STATIC) {
     const { meta, data } = await loadStatic();
+    if (f.tripType === 'connect') await loadHubs(data);
     signal?.throwIfAborted();
     const t0 = performance.now();
     const r = findDeals(data, toQuery(f, meta.origins.map((o) => o.code), trip), todayPL());
@@ -215,7 +242,11 @@ export async function fetchWeekends(f: Filters): Promise<WeekendGrid> {
 
 export const fetchRoute = (o: string, d: string, back?: string, backFrom?: string): Promise<RouteCalendar> =>
   STATIC
-    ? loadStatic().then(({ data }) => routeCalendar(data, o, d, back, backFrom))
+    ? loadStatic().then(async ({ data }) => {
+        // trasa z przesiadką: kalendarz z pliku przesiadek
+        if (!data.calendars.has(`${o}-${d}`)) await loadHubs(data);
+        return routeCalendar(data, o, d, back, backFrom);
+      })
     : fetch(`/api/routes/${o}/${d}?${new URLSearchParams({ ...(back ? { back } : {}), ...(backFrom ? { from: backFrom } : {}) })}`).then((r) =>
         json<RouteCalendar>(r),
       );

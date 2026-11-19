@@ -237,6 +237,8 @@ export function RouteMap({
   const delay = (p: Point) => `${(p.dist / (geo?.maxDist ?? 1)) * 1.6}s`;
   const originOf = (d: Deal) => origins.find((o) => o.code === d.origin.code);
   const backOf = (d: Deal) => origins.find((o) => o.code === (d.returnTo?.code ?? d.origin.code));
+  /** Lotnisko przesiadkowe (jest wśród kierunków mapy w trybie „Z przesiadką”). */
+  const hubOf = (code: string) => destinations.find((a) => a.code === code && hasGeo(a));
 
   return (
     <div ref={wrap} className="relative size-full overflow-hidden rounded-xl border border-line bg-[var(--sea)]">
@@ -308,7 +310,18 @@ export function RouteMap({
                     vectorEffect="non-scaling-stroke"
                   />
                 )}
-                {(retFromPoint || (backOf(selected) && backOf(selected)!.code !== selected.origin.code)) && backOf(selected) && (
+                {/* przesiadka: powrót przez lotnisko przesiadkowe (przerywana) */}
+                {selected.inbound?.via && hubOf(selected.inbound.via.hub.code) && backOf(selected) && (
+                  <path
+                    d={`${geo.route(selPoint.a, hubOf(selected.inbound.via.hub.code)!)}${geo.route(hubOf(selected.inbound.via.hub.code)!, backOf(selected)!)}`}
+                    fill="none"
+                    stroke="var(--magenta)"
+                    strokeWidth={1.5}
+                    strokeDasharray="5 4"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                )}
+                {!selected.inbound?.via && (retFromPoint || (backOf(selected) && backOf(selected)!.code !== selected.origin.code)) && backOf(selected) && (
                   <path
                     d={geo.route((retFromPoint ?? selPoint).a, backOf(selected)!)}
                     fill="none"
@@ -320,7 +333,11 @@ export function RouteMap({
                 )}
                 {originOf(selected) && (
                   <path
-                    d={geo.route(originOf(selected)!, selPoint.a)}
+                    d={
+                      selected.outbound.via && hubOf(selected.outbound.via.hub.code)
+                        ? `${geo.route(originOf(selected)!, hubOf(selected.outbound.via.hub.code)!)}${geo.route(hubOf(selected.outbound.via.hub.code)!, selPoint.a)}`
+                        : geo.route(originOf(selected)!, selPoint.a)
+                    }
                     fill="none"
                     stroke="var(--magenta)"
                     strokeWidth={3}

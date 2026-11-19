@@ -36,7 +36,7 @@ ${Object.keys(sea)
 `,
   );
 
-const todo = data.meta.destinations.filter((d) => d.lat != null && !(d.code in sea));
+const todo = [...data.meta.destinations, ...(data.meta.viaDestinations ?? [])].filter((d) => d.lat != null && !(d.code in sea));
 console.log(`kierunków: ${data.meta.destinations.length}, do pobrania: ${todo.length}`);
 
 const R = 0.15; // ok. 15 km

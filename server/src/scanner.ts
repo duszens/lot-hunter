@@ -1,14 +1,15 @@
 import { config } from './config.ts';
 import { addDays, todayPL } from './dates.ts';
 import { db, pruneOld, replaceRouteFares, upsertAirport } from './db.ts';
-import { ryanair } from './providers/ryanair.ts';
+import { ryanair, ryanairHubs } from './providers/ryanair.ts';
 import { travelpayouts } from './providers/travelpayouts.ts';
 import type { FlightProvider } from './providers/types.ts';
 import { loadDataset } from './deals.ts';
 import { findDeals, type DealQuery } from '../../shared/engine.ts';
 import { scanHotels, type StayRequest } from './hotels/xotelo.ts';
 
-export const providers: FlightProvider[] = [ryanair, travelpayouts];
+// kolejność ma znaczenie: przesiadki na końcu, gdy już wiadomo, dokąd są loty bezpośrednie
+export const providers: FlightProvider[] = [ryanair, travelpayouts, ryanairHubs];
 
 export interface ScanState {
   running: boolean;
@@ -68,12 +69,22 @@ export async function runScan(log: (m: string) => void = console.log): Promise<{
 
   try {
     for (const p of providers.filter((p) => p.enabled())) {
-      log(`▶ ${p.label}: skanuję ${config.origins.join(', ')} (${dateFrom} – ${dateTo})`);
+      const froms = p === ryanairHubs ? config.hubs : config.origins;
+      log(`▶ ${p.label}: skanuję ${froms.join(', ')} (${dateFrom} – ${dateTo})`);
+      const directDests = new Set(
+        (
+          db
+            .prepare(`SELECT DISTINCT dest FROM fares WHERE origin IN (${config.origins.map(() => '?').join(',')})`)
+            .all(...config.origins) as { dest: string }[]
+        ).map((r) => r.dest),
+      );
       const t0 = Date.now();
       let providerRoutes = 0;
       try {
         await p.scan({
           origins: config.origins,
+          homeAirports: config.origins,
+          directDests,
           dateFrom,
           dateTo,
           currency: config.currency,

@@ -18,6 +18,7 @@ import { sunDay } from './sun.ts';
 import { onSiteTime, type OnSite } from './onsite.ts';
 import { tripCost, type CostBreakdown, type TripSettings } from './trip.ts';
 import type { FxInfo } from './static-data.ts';
+import { buildConnections, type Via } from './connections.ts';
 
 export type { OnSite } from './onsite.ts';
 
@@ -50,6 +51,8 @@ export interface Fare {
   minSeen?: number | null;
   /** Data pierwszej obserwacji ceny tego lotu (YYYY-MM-DD). */
   firstSeen?: string | null;
+  /** Przesiadka na osobnych biletach: dwa odcinki (provider = 'diy'). */
+  via?: Via;
 }
 
 /** Klucz "O-D" → data → najtańszy lot (spośród dostawców). */
@@ -64,9 +67,14 @@ export interface Dataset {
   hotels?: HotelData;
   /** Kursy walut w krajach docelowych (kod kraju → kurs NBP). */
   fx?: Record<string, FxInfo>;
+  /** Nasze lotniska wylotu (do składania przesiadek). */
+  homeAirports?: string[];
+  /** Trasy z przesiadką (liczone przy pierwszym użyciu z kalendarzy z odcinkami z lotnisk przesiadkowych). */
+  connections?: { calendars: Calendars; baselines: Map<string, number> };
 }
 
-export type TripType = 'return' | 'oneway' | 'openjaw';
+/** connect = tam i z powrotem z przesiadką na osobnych biletach (kierunki bez lotu bezpośredniego). */
+export type TripType = 'return' | 'oneway' | 'openjaw' | 'connect';
 
 export interface DealQuery {
   origins: string[];
@@ -118,6 +126,8 @@ export interface Leg {
   link: string | null;
   minSeen: number | null;
   firstSeen: string | null;
+  /** Przesiadka: lotnisko, czas na przesiadkę i oba odcinki. */
+  via?: { hub: AirportRef; layoverMin: number; legs: [Leg, Leg] } | null;
 }
 
 export interface Weather {
@@ -325,7 +335,39 @@ function neighbours(data: Dataset, d: string, origins: Set<string>) {
   return out;
 }
 
+/** Trasy z przesiadką dla zbioru danych (raz, potem z pamięci). */
+export function connectionsFor(data: Dataset) {
+  if (!data.connections) {
+    const calendars = buildConnections(data.calendars, data.homeAirports ?? [], data.airports);
+    // typowa cena przesiadki = suma typowych cen obu odcinków (z ich historii), nie mediana samych kombinacji —
+    // te bywają rzadkie i drogie, co zawyżałoby rabat
+    const fallback = computeBaselines(calendars, []);
+    const baselines = new Map<string, number>();
+    for (const [key, days] of calendars) {
+      const sums = [...days.values()].flatMap((f) => {
+        const a = f.via && data.baselines.get(`${f.via.first.origin}-${f.via.first.dest}`);
+        const b = f.via && data.baselines.get(`${f.via.second.origin}-${f.via.second.dest}`);
+        return a && b ? [a + b] : [];
+      });
+      const v = sums.length >= MIN_SAMPLES ? median(sums) : fallback.get(key);
+      if (v) baselines.set(key, v);
+    }
+    data.connections = { calendars, baselines };
+  }
+  return data.connections;
+}
+
 export function findDeals(data: Dataset, q: DealQuery, today: string): { deals: Deal[]; candidates: number } {
+  if (q.tripType === 'connect') {
+    // przesiadki: te same reguły co wyjazd tam i z powrotem, ale na trasach złożonych z dwóch odcinków
+    const conn = connectionsFor(data);
+    const r = findDeals({ ...data, calendars: conn.calendars, baselines: conn.baselines }, { ...q, tripType: 'return' }, today);
+    for (const d of r.deals) {
+      d.tripType = 'connect';
+      d.id = d.id.replace(/^return:/, 'connect:');
+    }
+    return r;
+  }
   const { airports, calendars: cal, baselines: base } = data;
   const people = q.trip?.people ?? 2;
   const enriched = new Set<Deal>();
@@ -519,8 +561,14 @@ function buildDeal(
   const drop = (f: Fare | null) => (f?.prevPrice && f.prevPrice > f.price ? f.prevPrice - f.price : 0);
   const origin = ref(airports.get(o), o);
   const destination = ref(airports.get(d), d);
-  const outbound = toLeg(out);
-  const inbound = ret ? toLeg(ret) : null;
+  const leg = (f: Fare): Leg => ({
+    ...toLeg(f),
+    via: f.via
+      ? { hub: ref(airports.get(f.via.hub), f.via.hub), layoverMin: f.via.layoverMin, legs: [toLeg(f.via.first), toLeg(f.via.second)] }
+      : null,
+  });
+  const outbound = leg(out);
+  const inbound = ret ? leg(ret) : null;
 
   let bookLink = outbound.link;
   if (ret && out.provider === 'ryanair' && ret.provider === 'ryanair' && backTo === o && ret.origin === d) {
@@ -555,7 +603,8 @@ function buildDeal(
     stay,
     hotelLinks: stay ? hotelSearchLinks(destination.city, destination.countryCode, stay) : [],
     hotel: null, // uzupełniane w findDeals tylko dla wybranych okazji
-    leave: ret ? leaveFor(out.date, out.depTime, ret.date) : null,
+    // przesiadka z noclegiem: do domu wracamy dopiero lotem z drugiego dnia
+    leave: ret ? leaveFor(out.date, out.depTime, ret.via?.second.date ?? ret.date) : null,
     weather: weatherFor(d, out.date, ret?.date ?? null, dAp),
     cost: null,
     onSite: null,
@@ -565,15 +614,19 @@ function buildDeal(
 
 /** Kalendarz cen trasy w obie strony — do wykresu w szczegółach okazji. */
 export function routeCalendar(data: Dataset, o: string, d: string, back?: string, backFrom?: string): RouteCalendar {
-  const pick = (k: string) =>
-    [...(data.calendars.get(k)?.values() ?? [])]
+  // trasa bez lotu bezpośredniego: kalendarz najtańszych przesiadek
+  const src = (k: string) =>
+    data.calendars.has(k) || !data.homeAirports?.length
+      ? { cal: data.calendars, base: data.baselines }
+      : { cal: connectionsFor(data).calendars, base: connectionsFor(data).baselines };
+  const side = (k: string) => {
+    const { cal, base } = src(k);
+    const prices = [...(cal.get(k)?.values() ?? [])]
       .map((f) => ({ date: f.date, price: f.price }))
       .sort((a, b) => a.date.localeCompare(b.date));
-  const backKey = `${backFrom ?? d}-${back ?? o}`;
-  return {
-    outbound: { prices: pick(`${o}-${d}`), typical: data.baselines.get(`${o}-${d}`) ?? null },
-    inbound: { prices: pick(backKey), typical: data.baselines.get(backKey) ?? null },
+    return { prices, typical: base.get(k) ?? null };
   };
+  return { outbound: side(`${o}-${d}`), inbound: side(`${backFrom ?? d}-${back ?? o}`) };
 }
 
 export interface WeekendCell {

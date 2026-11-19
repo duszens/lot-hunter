@@ -12,7 +12,7 @@ import { db } from './db.ts';
 import { loadDataset } from './deals.ts';
 import { buildMeta } from './meta.ts';
 import { lastScan, runScan, scanState } from './scanner.ts';
-import { encodeStatic } from '../../shared/static-data.ts';
+import { encodeStatic, isHomeRoute, type HubsFile } from '../../shared/static-data.ts';
 import { findDeals } from '../../shared/engine.ts';
 import { todayPL } from './dates.ts';
 import { config } from './config.ts';
@@ -73,11 +73,16 @@ try {
   console.error(`✖ Karty udostępniania: ${(e as Error).message}`);
 }
 
-const file = encodeStatic(dataset, meta);
+// plik główny: trasy z/do naszych lotnisk; odcinki z lotnisk przesiadkowych osobno (wczytywane na żądanie)
+const file = encodeStatic(dataset, meta, (key) => isHomeRoute(key, config.origins));
 const json = JSON.stringify(file);
 mkdirSync(outDir, { recursive: true });
 const target = resolve(outDir, 'lot-hunter.json');
 writeFileSync(target, json);
+const hubsAll = encodeStatic(dataset, meta, (key) => !isHomeRoute(key, config.origins));
+const hubs: HubsFile = { version: 1, generatedAt: hubsAll.generatedAt, providers: hubsAll.providers, routes: hubsAll.routes };
+const hubsJson = JSON.stringify(hubs);
+writeFileSync(resolve(outDir, 'hubs.json'), hubsJson);
 
 // scal WAL z bazą, żeby cache GitHub Actions zawierał komplet danych
 db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
@@ -85,5 +90,6 @@ db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
 const kb = (n: number) => `${Math.round(n / 1024)} KB`;
 console.log(
   `✔ ${target}: ${Object.keys(file.routes).length} kierunków, ${meta.fareCount} cen, ` +
-    `${kb(json.length)} (gzip ${kb(gzipSync(json).length)})`,
+    `${kb(json.length)} (gzip ${kb(gzipSync(json).length)}); przesiadki: ${Object.keys(hubs.routes).length} odcinków, ` +
+    `gzip ${kb(gzipSync(hubsJson).length)}`,
 );

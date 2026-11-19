@@ -46,7 +46,7 @@ const DEFAULTS: F = {
 
 /** Główne lotniska (przełącznik w nagłówku); pozostałe włącza się w „Więcej”. */
 const PRIMARY = ['KTW', 'KRK'];
-const TRIP_TYPES = ['return', 'oneway', 'openjaw'] as const;
+const TRIP_TYPES = ['return', 'oneway', 'openjaw', 'connect'] as const;
 
 function readUrl(): F {
   const p = new URLSearchParams(location.search);
@@ -257,11 +257,24 @@ export default function App() {
   const originMode = primarySel.length === 1 ? primarySel[0] : 'both';
   // mapa i panel wyjazdu: tylko wybrane lotniska wylotu i kierunki z nich
   const selOrigins = useMemo(() => meta?.origins.filter((o) => filters.origins.includes(o.code)) ?? [], [meta, filters.origins]);
-  const selDests = useMemo(
-    () => meta?.destinations.filter((d) => !d.from || d.from.some((o) => filters.origins.includes(o))) ?? [],
-    [meta, filters.origins],
-  );
+  const selDests = useMemo(() => {
+    if (!meta) return [];
+    if (filters.tripType === 'connect') {
+      // kierunki z przesiadką i same lotniska przesiadkowe (żeby narysować trasę przez nie)
+      const hubs = new Set((meta.viaDestinations ?? []).flatMap((d) => d.via ?? []));
+      return [...(meta.viaDestinations ?? []), ...meta.destinations.filter((d) => hubs.has(d.code))];
+    }
+    return meta.destinations.filter((d) => !d.from || d.from.some((o) => filters.origins.includes(o)));
+  }, [meta, filters.origins, filters.tripType]);
   const transferInfo = useMemo(() => transfers(prefs, meta?.origins ?? []), [prefs, meta]);
+
+  // „Wyczyść filtry”: wszystkie filtry i sortowanie wracają do domyślnych („Twój wyjazd” zostaje)
+  const filtersDirty = (Object.keys(DEFAULTS) as (keyof F)[]).some((k) => JSON.stringify(filters[k]) !== JSON.stringify(DEFAULTS[k]));
+  const resetFilters = () => {
+    setFilters({ ...DEFAULTS, origins: [...DEFAULTS.origins] });
+    setOpenId(null);
+    setSurpriseId(null);
+  };
 
   /** „Zaskocz mnie”: losowa okazja z listy, częściej te z wyższą oceną. */
   const surprise = () => {
@@ -354,7 +367,9 @@ export default function App() {
             <div className="flex items-center gap-3">
               {meta && meta.destinations.length > 0 && view === 'map' && (
                 <p className="hidden text-[15px] text-muted xl:block">
-                  <span className="font-semibold text-cyan">{destWithDeals}</span> z {meta.destinations.length} kierunków ma
+                  <span className="font-semibold text-cyan">{destWithDeals}</span> z{' '}
+                  {filters.tripType === 'connect' ? (meta.viaDestinations?.length ?? 0) : meta.destinations.length}{' '}
+                  {filters.tripType === 'connect' ? 'kierunków z przesiadką' : 'kierunków'} ma
                   okazje
                 </p>
               )}
@@ -456,7 +471,13 @@ export default function App() {
         {/* Lista */}
         <section aria-labelledby="list-title" className="border-t border-line bg-panel lg:border-l lg:border-t-0">
           <div className="z-20 border-b border-line bg-panel px-4 py-4 sm:px-5 lg:sticky lg:top-14">
-            <Filters meta={meta} value={filters} onChange={setFilters} transfers={transferInfo} />
+            <Filters
+              meta={meta}
+              value={filters}
+              onChange={setFilters}
+              transfers={transferInfo}
+              onReset={filtersDirty ? resetFilters : null}
+            />
           </div>
 
           <div className="space-y-3 border-b border-line px-4 py-3 sm:px-5">
@@ -570,10 +591,14 @@ export default function App() {
           {!loading && !error && !noData && deals.length === 0 && (
             <div className="p-5">
               <p className="text-lg font-semibold text-ink">Brak okazji przy tych filtrach.</p>
-              <p className="mt-1 text-ink-2">Spróbuj innego miesiąca, dłuższego pobytu albo niższego progu rabatu w „Więcej”.</p>
+              <p className="mt-1 text-ink-2">
+                {filters.budget
+                  ? `Przy budżecie pokazujemy tylko wyjazdy, dla których znamy cenę noclegu${filters.tripType === 'connect' ? ' — dla kierunków z przesiadką zwykle jej jeszcze nie mamy' : ''}. Spróbuj wyższego budżetu albo wyłącz budżet i sortuj według kosztu całkowitego.`
+                  : 'Spróbuj innego miesiąca, dłuższego pobytu albo niższego progu rabatu w „Więcej”.'}
+              </p>
               <button
                 type="button"
-                onClick={() => setFilters(DEFAULTS)}
+                onClick={resetFilters}
                 className="mt-4 rounded-lg border border-cyan px-4 py-2 font-bold text-cyan"
               >
                 Wyczyść filtry

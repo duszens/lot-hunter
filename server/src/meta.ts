@@ -26,7 +26,21 @@ export function buildMeta(): Meta {
     .filter((a) => a && !config.origins.includes(a.code))
     .map((a) => ({ ...geo(a!), from: from.get(a!.code)!.sort() }))
     .sort((a, b) => a.city.localeCompare(b.city, 'pl'));
-  const countries = [...new Map(destinations.map((d) => [d.countryCode, d.country])).entries()]
+  // kierunki tylko z przesiadką: odcinki z lotnisk przesiadkowych do miejsc bez lotu bezpośredniego
+  const direct = new Set(from.keys());
+  const viaRows = config.hubs.length
+    ? (db
+        .prepare(`SELECT DISTINCT origin AS hub, dest AS code FROM fares WHERE provider = 'ryanair-hubs' AND origin IN (${config.hubs.map(() => '?').join(',')})`)
+        .all(...config.hubs) as { hub: string; code: string }[])
+    : [];
+  const via = new Map<string, string[]>();
+  for (const r of viaRows) if (!direct.has(r.code) && !config.origins.includes(r.code)) via.set(r.code, [...(via.get(r.code) ?? []), r.hub]);
+  const viaDestinations = [...via.keys()]
+    .map((code) => airports.get(code))
+    .filter((a) => a != null)
+    .map((a) => ({ ...geo(a!), via: via.get(a!.code)!.sort() }))
+    .sort((a, b) => a.city.localeCompare(b.city, 'pl'));
+  const countries = [...new Map([...destinations, ...viaDestinations].map((d) => [d.countryCode, d.country])).entries()]
     .map(([code, name]) => ({ code, name }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   const fareCount = (db.prepare('SELECT COUNT(*) AS n FROM fares').get() as { n: number }).n;
@@ -38,6 +52,7 @@ export function buildMeta(): Meta {
       return a ? [{ ...geo(a), extra: !config.homeOrigins.includes(c) }] : [];
     }),
     destinations,
+    viaDestinations,
     countries,
     providers: providers.map((p) => ({
       id: p.id,

@@ -29,6 +29,10 @@ export interface RouteCalendar {
 
 export interface ScanContext {
   origins: string[];
+  /** Lotniska wylotu strony (KTW, KRK…) — źródło przesiadek pomija loty do nich i kierunki z lotem bezpośrednim. */
+  homeAirports: string[];
+  /** Kierunki, do których są loty bezpośrednie z lotnisk strony. */
+  directDests: Set<string>;
   dateFrom: string;
   dateTo: string;
   currency: string;
