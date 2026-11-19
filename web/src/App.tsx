@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Map as MapIcon, RefreshCw, Table2, X } from 'lucide-react';
+import { Dices, Map as MapIcon, RefreshCw, Table2, X } from 'lucide-react';
 import {
+  SORT_KEYS,
   STATIC,
   fetchDeals,
   fetchMeta,
@@ -13,7 +14,7 @@ import {
   type Meta,
   type WeekendGrid,
 } from './lib/api';
-import { useTrip } from './lib/trip';
+import { transfers, useTrip } from './lib/trip';
 import { TripPanel } from './components/TripPanel';
 import { LongWeekends } from './components/LongWeekends';
 import { WeekendGridView } from './components/WeekendGridView';
@@ -37,10 +38,14 @@ const DEFAULTS: F = {
   minDiscount: 25,
   maxLeave: null,
   minTemp: null,
+  minSea: null,
+  minDaylight: null,
+  budget: null,
   sort: 'score',
 };
 
-const SORTS = ['score', 'price', 'date', 'discount', 'package', 'combo', 'full'] as const;
+/** Główne lotniska (przełącznik w nagłówku); pozostałe włącza się w „Więcej”. */
+const PRIMARY = ['KTW', 'KRK'];
 const TRIP_TYPES = ['return', 'oneway', 'openjaw'] as const;
 
 function readUrl(): F {
@@ -61,7 +66,10 @@ function readUrl(): F {
     minDiscount: n('rabat', DEFAULTS.minDiscount),
     maxLeave: p.has('urlop') ? n('urlop', 0) : null,
     minTemp: p.has('temp') ? n('temp', 20) : null,
-    sort: SORTS.find((s) => s === p.get('sort')) ?? 'score',
+    minSea: p.has('morze') ? n('morze', 21) : null,
+    minDaylight: p.has('dzien') ? n('dzien', 10) : null,
+    budget: p.has('budzet') ? n('budzet', 0) || null : null,
+    sort: SORT_KEYS.find((s) => s === p.get('sort')) ?? 'score',
   };
 }
 
@@ -78,6 +86,9 @@ function writeUrl(f: F, view: View) {
   if (f.dest) p.set('cel', f.dest);
   if (f.maxLeave != null) p.set('urlop', String(f.maxLeave));
   if (f.minTemp != null) p.set('temp', String(f.minTemp));
+  if (f.minSea != null) p.set('morze', String(f.minSea));
+  if (f.minDaylight != null) p.set('dzien', String(f.minDaylight));
+  if (f.budget) p.set('budzet', String(f.budget));
   if (f.maxPrice) p.set('max', String(f.maxPrice));
   if (f.weekendOnly) p.set('weekend', '1');
   if (!f.mixAirports) p.set('mix', '0');
@@ -120,6 +131,7 @@ export default function App() {
     return id ? { id, tried: false } : null;
   });
   const { prefs, setPrefs, settings } = useTrip(meta?.origins);
+  const [surpriseId, setSurpriseId] = useState<string | null>(null);
   const periods = useMemo(() => upcomingPeriods(meta?.horizonDays ?? 180), [meta?.horizonDays]);
 
   const loadMeta = useCallback(
@@ -240,10 +252,33 @@ export default function App() {
     );
   };
 
-  const originMode = filters.origins.length > 1 ? 'both' : filters.origins[0];
+  const primarySel = filters.origins.filter((o) => PRIMARY.includes(o));
+  const extraSel = filters.origins.filter((o) => !PRIMARY.includes(o));
+  const originMode = primarySel.length === 1 ? primarySel[0] : 'both';
+  // mapa i panel wyjazdu: tylko wybrane lotniska wylotu i kierunki z nich
+  const selOrigins = useMemo(() => meta?.origins.filter((o) => filters.origins.includes(o.code)) ?? [], [meta, filters.origins]);
+  const selDests = useMemo(
+    () => meta?.destinations.filter((d) => !d.from || d.from.some((o) => filters.origins.includes(o))) ?? [],
+    [meta, filters.origins],
+  );
+  const transferInfo = useMemo(() => transfers(prefs, meta?.origins ?? []), [prefs, meta]);
+
+  /** „Zaskocz mnie”: losowa okazja z listy, częściej te z wyższą oceną. */
+  const surprise = () => {
+    const pool = deals.filter((d) => d.id !== surpriseId);
+    if (!pool.length) return;
+    const w = pool.map((d) => (d.score + 5) ** 2);
+    let r = Math.random() * w.reduce((a, b) => a + b, 0);
+    const pick = pool.find((_, i) => (r -= w[i]) < 0) ?? pool[0];
+    setSurpriseId(pick.id);
+    setOpenId(pick.id);
+    requestAnimationFrame(() =>
+      document.getElementById(dealDomId(pick.id))?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' }),
+    );
+  };
   const activePeriod = filters.period ? periods.find((w) => w.id === filters.period) : undefined;
   const destName = filters.dest ? (meta?.destinations.find((x) => x.code === filters.dest)?.city ?? filters.dest) : '';
-  const [labels, setLabels] = useState<'price' | 'temp'>('price');
+  const [labels, setLabels] = useState<'price' | 'temp' | 'sea'>('price');
   const tempMonthYm = (activePeriod?.start ?? (filters.month ? `${filters.month}-15` : new Date().toISOString())).slice(0, 7);
   const noData = meta && meta.fareCount === 0;
   const destWithDeals = new Set(deals.map((d) => d.destination.code)).size;
@@ -260,7 +295,7 @@ export default function App() {
           <Segmented
             label="Lotnisko wylotu"
             value={originMode}
-            onChange={(v) => setFilters({ ...filters, origins: v === 'both' ? ['KTW', 'KRK'] : [v] })}
+            onChange={(v) => setFilters({ ...filters, origins: [...(v === 'both' ? PRIMARY : [v]), ...extraSel] })}
             options={[
               { value: 'both', label: <><span className="sm:hidden">Oba</span><span className="hidden sm:inline">KTW + KRK</span></> },
               { value: 'KTW', label: <><span className="sm:hidden">KTW</span><span className="hidden sm:inline">Katowice</span></> },
@@ -362,8 +397,8 @@ export default function App() {
                 <RouteMap
                   labels={labels}
                   tempMonth={Number(tempMonthYm.slice(5, 7)) - 1}
-                  origins={meta.origins}
-                  destinations={meta.destinations}
+                  origins={selOrigins.length ? selOrigins : meta.origins.filter((o) => !o.extra)}
+                  destinations={selDests}
                   deals={deals}
                   selected={selected}
                   hoverCode={hoverCode}
@@ -397,7 +432,11 @@ export default function App() {
             <li className="hidden 2xl:block">kółko myszy lub +/− przybliża, przeciąganie przesuwa</li>
           </ul>
           <div className="flex items-center gap-2 text-[13px] text-muted">
-            {labels === 'temp' && <span>średnia temp. w dzień {monthIn(tempMonthYm).replace(/ \d{4}$/, '')}</span>}
+            {labels !== 'price' && (
+              <span>
+                {labels === 'temp' ? 'średnia temp. w dzień' : 'woda w morzu'} {monthIn(tempMonthYm).replace(/ \d{4}$/, '')}
+              </span>
+            )}
             Podpisy:
             <Segmented
               label="Podpisy na mapie"
@@ -406,6 +445,7 @@ export default function App() {
               options={[
                 { value: 'price', label: <span className="text-[13px]">cena</span> },
                 { value: 'temp', label: <span className="text-[13px]">pogoda</span> },
+                { value: 'sea', label: <span className="text-[13px]">morze</span> },
               ]}
             />
           </div>
@@ -416,7 +456,7 @@ export default function App() {
         {/* Lista */}
         <section aria-labelledby="list-title" className="border-t border-line bg-panel lg:border-l lg:border-t-0">
           <div className="z-20 border-b border-line bg-panel px-4 py-4 sm:px-5 lg:sticky lg:top-14">
-            <Filters meta={meta} value={filters} onChange={setFilters} />
+            <Filters meta={meta} value={filters} onChange={setFilters} transfers={transferInfo} />
           </div>
 
           <div className="space-y-3 border-b border-line px-4 py-3 sm:px-5">
@@ -427,7 +467,7 @@ export default function App() {
                 onChange={(id) => setFilters({ ...filters, period: id, month: '', sort: id ? 'price' : filters.sort === 'price' ? 'score' : filters.sort })}
               />
             )}
-            {meta && <TripPanel prefs={prefs} onChange={setPrefs} origins={meta.origins} />}
+            {meta && <TripPanel prefs={prefs} onChange={setPrefs} origins={selOrigins.length ? selOrigins : meta.origins} />}
           </div>
 
           {(filters.dest || activePeriod) && (
@@ -457,10 +497,23 @@ export default function App() {
                 ? 'Szukam okazji'
                 : `${deals.length} ${plural(deals.length, 'okazja', 'okazje', 'okazji')}`}
               {filters.month && <span className="font-normal text-muted"> {monthIn(filters.month)}</span>}
-              {!loading && candidates > 0 && (
-                <span className="ml-2 text-[13px] font-normal text-muted">z {num(candidates)} terminów</span>
+              {filters.budget && <span className="font-normal text-muted"> do {num(filters.budget)} zł na osobę</span>}
+              {!loading && candidates > 0 && !filters.budget && (
+                <span className="ml-2 hidden text-[13px] font-normal text-muted sm:inline">z {num(candidates)} terminów</span>
               )}
             </h2>
+            <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={surprise}
+              disabled={!deals.length}
+              title="Losuje jedną z okazji na liście — częściej te najlepsze"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[14px] font-semibold text-ink-2 hover:border-cyan hover:text-ink disabled:opacity-50"
+            >
+              <Dices size={15} aria-hidden="true" />
+              <span className="hidden sm:inline">Zaskocz mnie</span>
+              <span className="sm:hidden">Losuj</span>
+            </button>
             <label className="flex items-center gap-2 text-[13px] text-muted">
               <span className="sr-only">Sortuj</span>
               <select
@@ -475,8 +528,10 @@ export default function App() {
                 <option value="combo">najlepsze z hotelem</option>
                 <option value="package">najtaniej z hotelem</option>
                 <option value="full">najniższy koszt całkowity</option>
+                <option value="value">najtaniej za dzień na miejscu</option>
               </select>
             </label>
+            </div>
           </div>
 
           {error && (
@@ -542,6 +597,7 @@ export default function App() {
                   deal={d}
                   open={openId === d.id}
                   highlighted={hoverCode === d.destination.code}
+                  surprise={surpriseId === d.id}
                   onToggle={() => setOpenId(openId === d.id ? null : d.id)}
                   onHover={setHoverCode}
                 />
@@ -570,11 +626,12 @@ export default function App() {
                         : ''}
                 </span>
               ))}
-              . Ceny za osobę w jedną stronę, bez bagażu rejestrowanego.
+              . Ceny lotów za osobę, bez bagażu rejestrowanego. Hotele: Xotelo (TripAdvisor). Pogoda i woda w morzu:
+              Open-Meteo (średnie z ostatnich lat). Poziom cen: Eurostat i Bank Światowy. Kursy walut: NBP.
             </p>
             <p>
-              <span className="font-semibold text-ink-2">Hotele.</span> Każda okazja ma terminy noclegu dopasowane do lotów.
-              Porównanie cen hoteli pojawi się w kolejnej wersji.
+              <span className="font-semibold text-ink-2">Czas na miejscu.</span> Liczymy od wyjścia z lotniska (godzinę po
+              przylocie) do wyjazdu na lotnisko (dwie godziny przed odlotem); „dzień” to 14 godzin między 8:00 a 22:00.
             </p>
           </footer>
         </section>

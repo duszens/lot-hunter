@@ -17,6 +17,7 @@ import { findDeals } from '../../shared/engine.ts';
 import { todayPL } from './dates.ts';
 import { config } from './config.ts';
 import { writeShareCards } from './share.ts';
+import { fetchFx } from './fx.ts';
 
 const outIdx = process.argv.indexOf('--out');
 const outDir = resolve(outIdx > 0 ? process.argv[outIdx + 1] : resolve(ROOT, 'web/dist'), 'data');
@@ -38,13 +39,21 @@ if (!meta.fareCount || !last) {
   process.exit(1);
 }
 
+// kursy walut (siła złotego w krajach docelowych) — błąd NBP nie blokuje publikacji
+try {
+  meta.fx = await fetchFx(meta.countries.map((c) => c.code));
+  console.log(`✔ Kursy NBP: ${Object.keys(meta.fx).length} krajów`);
+} catch (e) {
+  console.error(`✖ Kursy NBP: ${(e as Error).message}`);
+}
+
 const dataset = loadDataset();
 
 // karty udostępniania dla najlepszych okazji (domyślne filtry strony) i obrazek strony głównej
 const SITE_URL = (process.env.SITE_URL || 'https://lot-hunter.xyz').replace(/\/$/, '');
 const today = todayPL();
 const base = {
-  origins: config.origins,
+  origins: config.homeOrigins,
   tripType: 'return' as const,
   minNights: 2,
   maxNights: 7,
@@ -58,7 +67,7 @@ const top = findDeals(dataset, base, today).deals;
 const cards = [...top.slice(0, 30), ...findDeals(dataset, { ...base, tripType: 'openjaw' }, today).deals.slice(0, 5)];
 try {
   const t0 = Date.now();
-  meta.shared = writeShareCards(resolve(outDir, '..'), cards, top, dataset.airports, config.origins, SITE_URL);
+  meta.shared = writeShareCards(resolve(outDir, '..'), cards, top, dataset.airports, config.homeOrigins, SITE_URL);
   console.log(`✔ Karty udostępniania: ${meta.shared.length} w ${Date.now() - t0} ms`);
 } catch (e) {
   console.error(`✖ Karty udostępniania: ${(e as Error).message}`);

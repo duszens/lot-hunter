@@ -6,6 +6,7 @@ import type { Deal, GeoAirport } from '../lib/api';
 import { flagEmoji, money, pct } from '../lib/format';
 import basemapJson from '../assets/basemap.json';
 import { CLIMATE } from '../../../shared/climate';
+import { SEA } from '../../../shared/sea';
 
 /**
  * Mapa kierunków w stylu nocnej mapy nawigacyjnej.
@@ -40,6 +41,14 @@ function km(a: LonLat, b: LonLat) {
   return 12742 * Math.asin(Math.sqrt(h));
 }
 const ll = (a: GeoAirport): LonLat => [a.lon!, a.lat!];
+/** Przesunięcie podpisu lotniska wylotu względem punktu: [dx, dy, wyrównanie]. */
+const HOME_LABEL: Record<string, [number, number, 'start' | 'end']> = {
+  KTW: [-2, -8, 'end'],
+  KRK: [7, 14, 'start'],
+  WRO: [-7, 4, 'end'],
+  OSR: [-7, 14, 'end'],
+  RZE: [7, 4, 'start'],
+};
 const hasGeo = (a: GeoAirport) => a.lat != null && a.lon != null;
 
 export function RouteMap({
@@ -54,8 +63,8 @@ export function RouteMap({
   labels: labelMode = 'price',
   tempMonth = new Date().getMonth(),
 }: {
-  /** Podpisy punktów: cena okazji albo średnia temperatura w miesiącu wyjazdu. */
-  labels?: 'price' | 'temp';
+  /** Podpisy punktów: cena okazji, średnia temperatura w dzień albo temperatura morza w miesiącu wyjazdu. */
+  labels?: 'price' | 'temp' | 'sea';
   tempMonth?: number;
   origins: GeoAirport[];
   destinations: GeoAirport[];
@@ -181,8 +190,10 @@ export function RouteMap({
 
   const scr = (b: [number, number]): [number, number] => [b[0] * view.k + view.x, b[1] * view.k + view.y];
   // jeden miesiąc dla wszystkich podpisów, żeby temperatury były porównywalne
-  const tempOf = (p: Point) => CLIMATE[p.a.code]?.[tempMonth]?.[0] ?? null;
-  const tempMode = labelMode === 'temp';
+  const valueOf = (code: string) =>
+    labelMode === 'temp' ? (CLIMATE[code]?.[tempMonth]?.[0] ?? null) : labelMode === 'sea' ? (SEA[code]?.[tempMonth] ?? null) : null;
+  const tempOf = (p: Point) => valueOf(p.a.code);
+  const tempMode = labelMode !== 'price';
 
   const active = hoverCode ?? focus;
   const activePoint = active && geo ? geo.points.find((p) => p.a.code === active) ?? null : null;
@@ -198,15 +209,15 @@ export function RouteMap({
     const placed: { x1: number; y1: number; x2: number; y2: number }[] = [];
     const limit = Math.round(Math.min(22, Math.max(8, (size.w * size.h) / 26000)) * Math.min(view.k, 2.5));
     const order = geo.points
-      .filter((p) => p.deal || must.has(p.a.code) || (labelMode === 'temp' && CLIMATE[p.a.code]))
+      .filter((p) => p.deal || must.has(p.a.code) || valueOf(p.a.code) != null)
       .sort(
         (a, b) => Number(must.has(b.a.code)) - Number(must.has(a.a.code)) || (b.deal?.score ?? 0) - (a.deal?.score ?? 0),
       );
     for (const p of order) {
       const [x, y] = [p.base[0] * view.k + view.x, p.base[1] * view.k + view.y];
       if (x < -20 || y < -20 || x > size.w + 20 || y > size.h + 20) continue;
-      const t = CLIMATE[p.a.code]?.[tempMonth]?.[0];
-      const text = labelMode === 'temp' && t != null ? `${p.a.city} ${Math.round(t)}°` : p.deal ? `${p.a.city} ${Math.round(p.deal.price)}` : p.a.city;
+      const t = valueOf(p.a.code);
+      const text = t != null ? `${p.a.city} ${Math.round(t)}°` : p.deal && labelMode === 'price' ? `${p.a.city} ${Math.round(p.deal.price)}` : p.a.city;
       const w = text.length * 7.6 + 8;
       const h = 16;
       // w górnym pasie prawy brzeg zajmują przyciski przybliżania
@@ -391,15 +402,17 @@ export function RouteMap({
             })}
 
           {/* lotniska wylotu */}
-          {geo.home.map(({ a, base }, i) => {
+          {geo.home.map(({ a, base }) => {
             const [x, y] = scr(base);
+            // podpisy lotnisk wylotu rozstawione tak, żeby się nie nachodziły (KTW i KRK leżą blisko siebie)
+            const [dx, dy, anchor] = HOME_LABEL[a.code] ?? [7, 4, 'start'];
             return (
               <g key={a.code} aria-hidden="true">
                 <circle cx={x} cy={y} r={4} fill="var(--ink)" stroke="var(--bg)" strokeWidth={2} />
                 <text
-                  x={x + (i === 0 ? -7 : 7)}
-                  y={y + (i === 0 ? -6 : 14)}
-                  textAnchor={i === 0 ? 'end' : 'start'}
+                  x={x + dx}
+                  y={y + dy}
+                  textAnchor={anchor}
                   fontSize={11}
                   className="fill-ink-2 font-mono"
                   paintOrder="stroke"
@@ -434,10 +447,12 @@ export function RouteMap({
                 <tspan fill={isSel ? 'var(--magenta)' : p.deal ? 'var(--ink)' : 'var(--ink-2)'} fontWeight={isSel ? 700 : 500}>
                   {p.a.city}
                 </tspan>
-                {tempMode && tempOf(p) != null ? (
+                {tempMode ? (
+                  tempOf(p) != null && (
                   <tspan fill={isSel ? 'var(--magenta)' : 'var(--ink-2)'} dx={5}>
                     {Math.round(tempOf(p)!)}°
                   </tspan>
+                  )
                 ) : (
                   p.deal && (
                     <tspan fill={isSel ? 'var(--magenta)' : 'var(--cyan)'} dx={5}>

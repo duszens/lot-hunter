@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import type { Filters as F, Meta } from '../lib/api';
-import { monthLabel } from '../lib/format';
+import { money, monthLabel } from '../lib/format';
 
 export function Segmented<T extends string>({
   label,
@@ -46,8 +46,24 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export function Filters({ meta, value, onChange }: { meta: Meta | null; value: F; onChange: (f: F) => void }) {
+const duration = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}` : `${min} min`);
+
+export function Filters({
+  meta,
+  value,
+  onChange,
+  transfers,
+}: {
+  meta: Meta | null;
+  value: F;
+  onChange: (f: F) => void;
+  /** Szacunek dojazdu na lotniska z miasta wybranego w „Twój wyjazd” (pusty = nie wybrano). */
+  transfers: Record<string, { cost: number; minutes: number | null }>;
+}) {
   const [more, setMore] = useState(false);
+  const extras = meta?.origins.filter((o) => o.extra) ?? [];
+  // dojazd na KTW/KRK jest policzony tylko, gdy wybrano miasto w „Twój wyjazd”
+  const homeSet = meta?.origins.some((o) => !o.extra && transfers[o.code]) ?? false;
   const set = <K extends keyof F>(k: K, v: F[K]) => onChange({ ...value, [k]: v });
 
   const months: string[] = [];
@@ -64,6 +80,9 @@ export function Filters({ meta, value, onChange }: { meta: Meta | null; value: F
     !value.mixAirports,
     value.maxLeave != null,
     value.minTemp != null,
+    value.minSea != null,
+    value.minDaylight != null,
+    value.origins.some((o) => extras.some((e) => e.code === o)),
   ].filter(Boolean).length;
   const roundTrip = value.tripType !== 'oneway';
 
@@ -146,6 +165,26 @@ export function Filters({ meta, value, onChange }: { meta: Meta | null; value: F
         </label>
         )}
 
+        <Field label="Budżet na osobę">
+          <select
+            className={`${selectCls} ${value.budget ? 'border-cyan-dim' : ''}`}
+            value={value.budget ?? ''}
+            title="Wszystko w cenie: loty, bagaż i dojazd z „Twój wyjazd”, nocleg i wydatki na miejscu"
+            onChange={(e) => {
+              const budget = e.target.value ? Number(e.target.value) : null;
+              // budżet: najpierw najtańsze w całości; bez budżetu wracamy do najlepszych okazji
+              onChange({ ...value, budget, sort: budget ? 'full' : value.sort === 'full' ? 'score' : value.sort });
+            }}
+          >
+            <option value="">bez limitu</option>
+            {[400, 600, 800, 1000, 1500, 2000, 3000].map((b) => (
+              <option key={b} value={b}>
+                do {money(b)}, wszystko w cenie
+              </option>
+            ))}
+          </select>
+        </Field>
+
         <button
           type="button"
           onClick={() => setMore(!more)}
@@ -192,8 +231,13 @@ export function Filters({ meta, value, onChange }: { meta: Meta | null; value: F
               ))}
             </select>
           </Field>
-          <Field label="Taniej niż zwykle o">
-            <select className={selectCls} value={value.minDiscount} onChange={(e) => set('minDiscount', Number(e.target.value))}>
+          <Field label={value.budget ? 'Taniej niż zwykle o (przy budżecie: wszystkie)' : 'Taniej niż zwykle o'}>
+            <select
+              className={selectCls}
+              value={value.minDiscount}
+              disabled={Boolean(value.budget)}
+              onChange={(e) => set('minDiscount', Number(e.target.value))}
+            >
               <option value={-100}>wszystkie ceny</option>
               {[0, 15, 25, 35, 45, 55].map((p) => (
                 <option key={p} value={p}>
@@ -233,6 +277,34 @@ export function Filters({ meta, value, onChange }: { meta: Meta | null; value: F
               ))}
             </select>
           </Field>
+          <Field label="Woda w morzu">
+            <select
+              className={selectCls}
+              value={value.minSea ?? ''}
+              onChange={(e) => set('minSea', e.target.value === '' ? null : Number(e.target.value))}
+            >
+              <option value="">dowolna</option>
+              {[18, 21, 24].map((t) => (
+                <option key={t} value={t}>
+                  od {t}°C{t >= 21 ? ', do kąpieli' : ''}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Długość dnia">
+            <select
+              className={selectCls}
+              value={value.minDaylight ?? ''}
+              onChange={(e) => set('minDaylight', e.target.value === '' ? null : Number(e.target.value))}
+            >
+              <option value="">dowolna</option>
+              {[9, 10, 11, 12].map((h) => (
+                <option key={h} value={h}>
+                  od {h} h słońca nad horyzontem
+                </option>
+              ))}
+            </select>
+          </Field>
           {roundTrip && value.origins.length > 1 && (
             <label className="flex h-9 items-center gap-2 text-[15px] text-ink-2">
               <input
@@ -241,8 +313,45 @@ export function Filters({ meta, value, onChange }: { meta: Meta | null; value: F
                 checked={value.mixAirports}
                 onChange={(e) => set('mixAirports', e.target.checked)}
               />
-              Powrót na drugie lotnisko
+              Powrót na inne lotnisko
             </label>
+          )}
+          {extras.length > 0 && (
+            <div className="flex w-full flex-col gap-1.5">
+              <span className="text-[13px] text-muted">Też z okolicznych lotnisk (z kosztem dojazdu)</span>
+              <div className="flex flex-wrap gap-2">
+                {extras.map((o) => {
+                  const on = value.origins.includes(o.code);
+                  const t = transfers[o.code];
+                  return (
+                    <button
+                      key={o.code}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        set('origins', on ? value.origins.filter((x) => x !== o.code) : [...value.origins, o.code])
+                      }
+                      className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-[15px] font-semibold transition-colors ${
+                        on ? 'border-cyan-dim bg-cyan/10 text-ink' : 'border-line bg-panel-2 text-ink-2 hover:border-line-2'
+                      }`}
+                    >
+                      {o.city} <span className="font-mono text-[13px] text-muted">{o.code}</span>
+                      {t && (
+                        <span className="text-[13px] font-normal text-muted">
+                          dojazd ok. {money(t.cost)}
+                          {t.minutes ? `, ${duration(t.minutes)}` : ''}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              {!homeSet && (
+                <span className="text-[13px] text-muted">
+                  Dojazd na te lotniska liczymy z Katowic. Inne miasto wybierzesz w „Twój wyjazd”.
+                </span>
+              )}
+            </div>
           )}
         </div>
       )}

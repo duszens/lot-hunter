@@ -10,9 +10,19 @@ export interface TripSettings {
   bagCost: number;
   /** Dojazd na lotnisko w jedną stronę na osobę (zł), np. { KTW: 35, KRK: 60 }. */
   transfer: Record<string, number>;
+  /** Wydatki na miejscu na osobę dziennie — tyle, ile w Polsce (zł); przeliczane wg poziomu cen w kraju. */
+  dailySpend?: number;
 }
 
 export const DEFAULT_TRIP: TripSettings = { people: 2, bagCost: 0, transfer: {} };
+
+/** Wydatki na miejscu (jedzenie, transport, atrakcje) — kwota, która wystarczyłaby na dzień w Polsce. */
+export const SPEND_OPTIONS = [
+  { id: 'none', label: 'nie liczę', cost: 0 },
+  { id: 'low', label: 'oszczędnie, ok. 100 zł/dzień', cost: 100 },
+  { id: 'mid', label: 'średnio, ok. 200 zł/dzień', cost: 200 },
+  { id: 'high', label: 'wygodnie, ok. 350 zł/dzień', cost: 350 },
+] as const;
 
 /** Bagaż u tanich linii: orientacyjne ceny za jeden lot (zależą od trasy i terminu). */
 export const BAG_OPTIONS = [
@@ -52,12 +62,14 @@ const km = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) =>
 
 /**
  * Szacunek dojazdu komunikacją (autobus/pociąg) w jedną stronę: cena i czas.
- * Droga ≈ 1,3 × odległość w linii prostej; ok. 15 zł + 0,3 zł/km; ok. 20 min + 55 km/h.
+ * Droga ≈ 1,3 × odległość w linii prostej; ok. 15 zł + 0,3 zł/km;
+ * czas: 20 min + pierwsze 60 km z prędkością 55 km/h (dojazdy lokalne), dalej 90 km/h (pociąg, autobus dalekobieżny).
  */
 export function transferEstimate(city: { lat: number; lon: number }, airport: { lat: number | null; lon: number | null }) {
   if (airport.lat == null || airport.lon == null) return null;
   const road = km(city, { lat: airport.lat, lon: airport.lon }) * 1.3;
-  return { cost: Math.round((15 + road * 0.3) / 5) * 5, minutes: Math.round((20 + (road / 55) * 60) / 5) * 5 };
+  const minutes = 20 + (Math.min(road, 60) / 55) * 60 + (Math.max(0, road - 60) / 90) * 60;
+  return { cost: Math.round((15 + road * 0.3) / 5) * 5, minutes: Math.round(minutes / 5) * 5 };
 }
 
 export interface CostBreakdown {
@@ -65,17 +77,25 @@ export interface CostBreakdown {
   bags: number;
   transfer: number;
   hotel: number | null;
+  /** Wydatki na miejscu (dni × kwota dzienna × poziom cen w kraju). */
+  spending: number;
   /** Suma na osobę. */
   total: number;
+  /** Suma na dzień zwiedzania (null bez godzin lotów albo przy krótkim pobycie). */
+  perDay: number | null;
 }
 
-/** Koszt na osobę: loty + bagaż na każdy lot + dojazd tam i z powrotem + udział w pokoju. */
+/**
+ * Koszt na osobę: loty + bagaż na każdy lot + dojazd tam i z powrotem + udział w pokoju
+ * + wydatki na miejscu (spendDays dni, ceny w kraju priceLevel razy polskie).
+ */
 export function tripCost(
   s: TripSettings,
   flights: number,
   legs: { from: string; to: string }[],
   homeAirports: string[],
   hotelStayTotal: number | null,
+  local: { spendDays: number; priceLevel: number | null; activeDays: number | null } = { spendDays: 0, priceLevel: null, activeDays: null },
 ): CostBreakdown {
   const bags = s.bagCost * legs.length;
   // dojazd: na lotnisko wylotu i z lotniska powrotu (lotniska w Polsce, czyli z listy wylotów)
@@ -84,7 +104,10 @@ export function tripCost(
     0,
   );
   const hotel = hotelStayTotal == null ? null : Math.round((hotelStayTotal * roomsFor(s.people)) / s.people);
-  return { flights, bags, transfer, hotel, total: Math.round(flights + bags + transfer + (hotel ?? 0)) };
+  const spending = Math.round((s.dailySpend ?? 0) * local.spendDays * (local.priceLevel ?? 1));
+  const total = Math.round(flights + bags + transfer + (hotel ?? 0) + spending);
+  const perDay = local.activeDays != null && local.activeDays >= 0.5 ? Math.round(total / local.activeDays) : null;
+  return { flights, bags, transfer, hotel, spending, total, perDay };
 }
 
 export const roomsFor = (people: number) => Math.ceil(Math.max(1, people) / 2);

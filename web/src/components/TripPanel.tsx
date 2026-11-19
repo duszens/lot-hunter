@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown, Users } from 'lucide-react';
 import type { GeoAirport } from '../lib/api';
-import { BAG_OPTIONS, HOME_CITIES, transfers, type TripPrefs } from '../lib/trip';
+import { BAG_OPTIONS, HOME_CITIES, SPEND_OPTIONS, transfers, type TripPrefs } from '../lib/trip';
 import { money } from '../lib/format';
 
 const selectCls =
@@ -23,10 +23,12 @@ export function TripPanel({
   const t = transfers(prefs, origins);
   const bag = BAG_OPTIONS.find((b) => b.id === prefs.bag)!;
   const home = HOME_CITIES.find((c) => c.id === prefs.home);
+  const spend = SPEND_OPTIONS.find((o) => o.id === prefs.spend) ?? SPEND_OPTIONS[0];
   const summary = [
     peopleLabel(prefs.people),
     bag.id === 'none' ? 'bez bagażu' : bag.label,
     home ? `dojazd z: ${home.name}` : prefs.home === 'custom' ? 'własny koszt dojazdu' : 'bez dojazdu',
+    ...(spend.cost ? [`na miejscu ${spend.cost} zł/dzień`] : []),
   ].join(' · ');
 
   return (
@@ -87,6 +89,20 @@ export function TripPanel({
                 <option value="custom">wpiszę własny koszt</option>
               </select>
             </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[13px] text-muted">Wydatki na miejscu (jedzenie, transport)</span>
+              <select
+                className={selectCls}
+                value={prefs.spend}
+                onChange={(e) => onChange({ ...prefs, spend: e.target.value as TripPrefs['spend'] })}
+              >
+                {SPEND_OPTIONS.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
           {prefs.home === 'custom' ? (
@@ -121,7 +137,8 @@ export function TripPanel({
           ) : null}
           <p className="text-[13px] text-muted">
             Ceny bagażu i dojazdu są orientacyjne. Pokoje 2-osobowe: przy 1 osobie liczymy cały pokój, przy 3 osobach dwa
-            pokoje.
+            pokoje. Wydatki na miejscu to kwota, która wystarczyłaby na dzień w Polsce, przeliczona według poziomu cen w
+            kraju (Eurostat, Bank Światowy): w Norwegii prawie dwa razy więcej, w Turcji o jedną trzecią mniej.
           </p>
         </div>
       )}

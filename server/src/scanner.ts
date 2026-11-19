@@ -140,7 +140,7 @@ async function scanHotelsForDeals(today: string, log: (m: string) => void) {
   try {
     const data = loadDataset(today);
     const base: DealQuery = {
-      origins: config.origins,
+      origins: config.homeOrigins,
       tripType: 'return',
       minNights: 2,
       maxNights: 7,
@@ -151,7 +151,7 @@ async function scanHotelsForDeals(today: string, log: (m: string) => void) {
       limit: 500,
     };
     const stays: StayRequest[] = [];
-    for (const q of [base, { ...base, weekendOnly: true }, ...config.origins.map((o) => ({ ...base, origins: [o] }))]) {
+    for (const q of [base, { ...base, weekendOnly: true }, ...config.homeOrigins.map((o) => ({ ...base, origins: [o] }))]) {
       for (const d of findDeals(data, q, today).deals) {
         if (d.stay && d.stay.nights > 0) stays.push({ dest: d.destination.code, checkIn: d.stay.checkIn, checkOut: d.stay.checkOut });
       }

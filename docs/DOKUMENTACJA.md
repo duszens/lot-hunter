@@ -50,7 +50,8 @@ Skopiuj `.env.example` do `.env`. Wszystkie pola są opcjonalne.
 | Zmienna | Domyślnie | Znaczenie |
 |---|---|---|
 | `PORT`, `HOST` | `8787`, `127.0.0.1` | adres serwera |
-| `ORIGINS` | `KTW,KRK` | lotniska wylotu (kody IATA) |
+| `ORIGINS` | `KTW,KRK,WRO,OSR,RZE` | wszystkie skanowane lotniska wylotu (kody IATA) |
+| `HOME_ORIGINS` | `KTW,KRK` | główne lotniska: domyślne na stronie, dla nich hotele i karty udostępniania |
 | `HORIZON_DAYS` | `180` | jak daleko w przód szukać lotów |
 | `SCAN_INTERVAL_HOURS` | `6` | co ile godzin odświeżać ceny |
 | `TRAVELPAYOUTS_TOKEN` | puste | token Travelpayouts (Wizz Air, LOT i inni) |
@@ -231,11 +232,16 @@ shared/                         kod wspólny dla serwera i przeglądarki (bez No
   static-data.ts                format pliku danych wersji statycznej
   links.ts                      linki rezerwacji, terminy noclegu, linki do hoteli
   dates.ts                      daty
+  onsite.ts, sun.ts             czas na miejscu, strefy czasowe, wschód i zachód słońca
+  climate.ts, sea.ts            normy pogodowe i temperatura morza (generowane skryptami)
+  price-levels.ts, currency.ts  poziom cen w krajach (generowany), waluty krajów
+  trip.ts, holidays.ts, hotels.ts  koszt wyjazdu, święta i urlop, ceny hoteli
 server/src/
   index.ts                      serwer Fastify: API i serwowanie strony
   scanner.ts                    skanowanie wszystkich źródeł, harmonogram, kolejka zapytań
   deals.ts                      wczytanie danych z bazy do silnika okazji
   meta.ts                       lotniska, kierunki, stan źródeł (API i eksport)
+  fx.ts                         kursy walut z NBP (dziś i rok temu)
   export-static.ts              npm run export: plik danych dla wersji statycznej
   db.ts                         schemat i zapis bazy
   providers/ryanair.ts          źródło Ryanair
@@ -252,6 +258,7 @@ web/src/
   components/DealRow.tsx        wiersz okazji i szczegóły
   components/PriceChart.tsx     kalendarz cen (wykres słupkowy)
   lib/api.ts, lib/format.ts     komunikacja z API, formatowanie po polsku
+scripts/build-*.mjs             dane statyczne: klimat, morze, poziom cen (uruchamiane ręcznie)
 docs/DOKUMENTACJA.md            ten plik
 .github/workflows/deploy.yml    skan i publikacja na FTP (loty co 2 h, hotele co 6 h)
 ```
@@ -376,6 +383,43 @@ Dla 35 najlepszych okazji eksport tworzy `o/<id>.html` z obrazkiem `o/<id>.png` 
 `server/src/share.ts`, resvg), więc link na Facebooku/Messengerze ma podgląd; strona główna ma `og.png`.
 Adres strony w kartach: zmienna `SITE_URL` (domyślnie https://lot-hunter.xyz).
 
+## 13. Na miejscu: czas, morze, ceny, budżet
+
+**Realny czas na miejscu** (`shared/onsite.ts`): od wyjścia z lotniska (godzinę po przylocie) do wyjazdu na lotnisko
+(dwie godziny przed odlotem). „Dzień zwiedzania” to 14 godzin między 8:00 a 22:00, więc przylot w czwartek o 22:30
+i odlot w sobotę o 13:05 to 1,2 dnia, a nie „2 noce”. Godziny są lokalne; gdy dostawca podaje tylko wylot
+(Travelpayouts), przylot szacujemy z odległości (35 min + 800 km/h) i stref czasowych lotnisk — oznaczone „ok.”.
+Sortowanie „najtaniej za dzień na miejscu” = pełny koszt na osobę / dni zwiedzania.
+
+**Morze i światło dnia**: `shared/sea.ts` (generuje `scripts/build-sea.mjs`) — średnia temperatura wody w każdym
+miesiącu z Open-Meteo Marine. Model morski nie ma danych nad lądem: sprawdzamy punkt lotniska i 8 punktów ok. 15 km
+dookoła; brak danych = miasto nie leży nad morzem (null). Długość dnia i zachód słońca liczone wzorami NOAA
+(`shared/sun.ts`) dla środka pobytu. Filtry „Woda w morzu” (od 18/21/24°C) i „Długość dnia” (od 9–12 h), podpisy
+„morze” na mapie. Open-Meteo ma dzienny limit zapytań — przy błędzie 429 skrypt przerywa; uruchom go ponownie później
+(pobiera tylko brakujące).
+
+**Ceny na miejscu i siła złotego**: `shared/price-levels.ts` (generuje `scripts/build-price-levels.mjs`, raz do roku) —
+poziom cen konsumpcyjnych względem Polski: Eurostat (prc_ppp_ind, A01) dla Europy, Bank Światowy (PPP konsumpcji
+prywatnej / kurs) dla pozostałych. Kursy walut: `server/src/fx.ts` przy każdym eksporcie pobiera z NBP tabele A i B
+dziś i rok temu (`meta.fx`); waluty krajów w `shared/currency.ts`. Przy okazji: „ceny ok. 30% niższe niż w Polsce”,
+kurs i „złoty mocniejszy o 9% niż rok temu”; w wierszu znak „tanio na miejscu” (poziom cen ≤ 0,85 albo złoty
+mocniejszy o ≥ 5%).
+
+**Wydatki na miejscu** („Twój wyjazd”): kwota dzienna, która wystarczyłaby w Polsce (100/200/350 zł), × dni poza
+domem × poziom cen w kraju. Wchodzi do pełnego kosztu.
+
+**Budżet na osobę**: pokazuje wyjazdy, których pełny koszt (loty, bagaż, dojazd, nocleg, wydatki) mieści się
+w kwocie — wszystkie terminy, bez progu rabatu, sortowanie po koszcie całkowitym. Wyjazdy bez ceny noclegu są
+pomijane (nie da się sprawdzić budżetu), poza objazdówkami.
+
+**Okoliczne lotniska** (`ORIGINS` / `HOME_ORIGINS`): Wrocław, Ostrawa i Rzeszów są skanowane, ale na stronie
+domyślnie wyłączone („Więcej” → „Też z okolicznych lotnisk”). Dojazd do nich zawsze wchodzi do kosztu — z miasta
+z „Twój wyjazd”, a bez wybranego miasta z Katowic — więc powrót na dalekie lotnisko nie wygląda na darmowy.
+Szacunek dojazdu: pierwsze 60 km 55 km/h, dalej 90 km/h. Hotele i karty udostępniania liczone tylko dla KTW i KRK.
+
+**Zaskocz mnie**: losuje okazję z bieżącej listy (waga = ocena²), otwiera ją i pokazuje powody: rabat, pogoda,
+woda, dni zwiedzania, urlop, ceny na miejscu.
+
 ## 14. Ograniczenia i rozwiązywanie problemów
 
 - Ceny są za osobę, w jedną stronę, bez bagażu rejestrowanego. Przed zakupem trzeba je sprawdzić u przewoźnika.
@@ -397,4 +441,7 @@ Adres strony w kartach: zmienna `SITE_URL` (domyślnie https://lot-hunter.xyz).
 | Hotele najpierw jako linki z dopasowanymi datami | działa od razu bez klucza API, a interfejs jest gotowy pod prawdziwe ceny |
 | Ceny hoteli z Xotelo, mapowanie miast sprawdzone ręcznie | jedyne darmowe źródło cen hoteli na konkretne daty; wyszukiwanie miast w Xotelo jest płatne |
 | Własna mapa SVG zamiast kafelków (Leaflet/MapLibre) | spójny ciemny styl, brak zależności od serwera map i limitów, mniejszy rozmiar |
+| Czas na miejscu liczony z godzin lotów, nie z liczby nocy | wylot o 22:00 i powrót o 6:00 to formalnie 2 noce, ale prawie bez zwiedzania |
+| Poziom cen z Eurostatu i Banku Światowego zamiast serwisów kosztów życia | darmowe, oficjalne, porównywalne między krajami; dane roczne wystarczą |
+| Okoliczne lotniska domyślnie wyłączone, dojazd zawsze liczony | lista dla KTW/KRK bez zmian, a dalsze lotnisko wygrywa tylko, gdy oszczędność pokrywa dojazd |
 | Wersja statyczna + GitHub Actions zamiast serwera | hosting seohost (SH 1) nie uruchamia Node; silnik okazji działa w przeglądarce, skan na GitHubie za darmo (loty co 2 h, hotele co 6 h) |

@@ -12,6 +12,7 @@ import {
   type DealQuery,
   type Deal,
   type RouteCalendar,
+  type SortKey,
   type TripType,
   type WeekendGrid,
 } from '../../../shared/engine';
@@ -20,9 +21,10 @@ import { addDays, todayPL } from '../../../shared/dates';
 import { longWeekends, type LongWeekend } from '../../../shared/holidays';
 import type { TripSettings } from '../../../shared/trip';
 
-export type { AirportRef, Deal, Leg, RouteCalendar, TripType, WeekendCell, WeekendGrid, Weather } from '../../../shared/engine';
+export type { AirportRef, Deal, LocalInfo, Leg, OnSite, RouteCalendar, SortKey, TripType, WeekendCell, WeekendGrid, Weather } from '../../../shared/engine';
+export { SORT_KEYS } from '../../../shared/engine';
 export type { DealHotel, HotelOffer } from '../../../shared/hotels';
-export type { GeoAirport, Meta, ScanState } from '../../../shared/static-data';
+export type { FxInfo, GeoAirport, Meta, ScanState } from '../../../shared/static-data';
 export type { LongWeekend } from '../../../shared/holidays';
 export type { TripSettings } from '../../../shared/trip';
 
@@ -45,7 +47,13 @@ export interface Filters {
   minDiscount: number;
   maxLeave: number | null;
   minTemp: number | null;
-  sort: 'score' | 'price' | 'date' | 'discount' | 'package' | 'combo' | 'full';
+  /** Woda w morzu od (°C). */
+  minSea: number | null;
+  /** Dzień (wschód–zachód słońca) od (h). */
+  minDaylight: number | null;
+  /** Budżet na osobę: wszystko w cenie (zł). */
+  budget: number | null;
+  sort: SortKey;
 }
 
 type DealsResult = { deals: Deal[]; candidates: number; tookMs: number };
@@ -92,9 +100,13 @@ export function toQuery(f: Filters, origins: string[], trip?: TripSettings): Dea
     weekendOnly: f.weekendOnly,
     mixAirports: f.mixAirports,
     // -100 = wszystkie ceny, także drożej niż zwykle (kalendarz weekendów, długie weekendy)
-    minDiscount: Math.min(90, Math.max(-100, f.minDiscount)) / 100,
+    // budżet: wszystkie terminy, które się w nim mieszczą (bez progu rabatu)
+    minDiscount: f.budget ? -1 : Math.min(90, Math.max(-100, f.minDiscount)) / 100,
     maxLeave: f.maxLeave ?? undefined,
     minTemp: f.minTemp ?? undefined,
+    minSea: f.minSea ?? undefined,
+    minDaylight: f.minDaylight ?? undefined,
+    budget: f.budget ?? undefined,
     perRoute: 3,
     sort: f.sort,
     limit: 120,
@@ -128,12 +140,16 @@ export function dealsParams(q: DealQuery) {
   if (q.weekendOnly) p.set('weekendOnly', '1');
   if (q.maxLeave != null) p.set('maxLeave', String(q.maxLeave));
   if (q.minTemp != null) p.set('minTemp', String(q.minTemp));
+  if (q.minSea != null) p.set('minSea', String(q.minSea));
+  if (q.minDaylight != null) p.set('minDaylight', String(q.minDaylight));
+  if (q.budget) p.set('budget', String(q.budget));
   p.set('minDiscount', String(Math.round(q.minDiscount * 100)));
   p.set('perRoute', String(q.perRoute));
   p.set('sort', q.sort);
   if (q.trip) {
     p.set('people', String(q.trip.people));
     p.set('bag', String(q.trip.bagCost));
+    if (q.trip.dailySpend) p.set('spend', String(q.trip.dailySpend));
     for (const [k, v] of Object.entries(q.trip.transfer)) p.set(`t${k}`, String(v));
   }
   return p;

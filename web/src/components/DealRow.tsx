@@ -1,5 +1,19 @@
 import { useEffect, useState } from 'react';
-import { BedDouble, CalendarDays, Check, CloudRain, Share2, Star, Sun, TrendingDown, Wallet } from 'lucide-react';
+import {
+  BedDouble,
+  CalendarDays,
+  Check,
+  Clock,
+  CloudRain,
+  Coins,
+  Dices,
+  Share2,
+  Star,
+  Sun,
+  TrendingDown,
+  Wallet,
+  Waves,
+} from 'lucide-react';
 import { fetchRoute, sharedSlugs, type Deal, type DealHotel, type Leg, type RouteCalendar } from '../lib/api';
 import { shareSlug } from '../../../shared/share';
 import { dayShort, flagEmoji, money, nightsLabel, pct, tierLabel, time } from '../lib/format';
@@ -10,6 +24,34 @@ export const dealDomId = (id: string) => `deal-${id.replace(/[^a-z0-9]/gi, '-')}
 
 const MONTHS_LOC = ['styczniu', 'lutym', 'marcu', 'kwietniu', 'maju', 'czerwcu', 'lipcu', 'sierpniu', 'wrześniu', 'październiku', 'listopadzie', 'grudniu'];
 const daysLabel = (n: number) => (n === 1 ? '1 dzień' : `${n} dni`);
+const dec = (x: number) => x.toLocaleString('pl-PL', { maximumFractionDigits: 1 });
+/** „2,5 dnia”, „1 dzień”, „3 dni” */
+const visitDays = (x: number) => (x === 1 ? '1 dzień' : Number.isInteger(x) ? `${x} dni` : `${dec(x)} dnia`);
+
+/** Na miejscu wyraźnie taniej niż w Polsce albo złoty wyraźnie mocniejszy niż rok temu. */
+const cheapThere = (d: Deal) => (d.local?.priceLevel != null && d.local.priceLevel <= 0.85) || (d.local?.fx?.change ?? 0) >= 0.05;
+
+/** Dlaczego ta okazja — krótkie powody do „Zaskocz mnie”. */
+export function whyThis(d: Deal): string[] {
+  const out: string[] = [];
+  if (d.discount >= 0.15) out.push(`${pct(d.discount)} taniej niż zwykle (${money(d.price)} zamiast ${money(d.typicalPrice)})`);
+  else out.push(`${money(d.price)} za loty`);
+  if (d.weather) {
+    const w = d.weather;
+    const parts = [`${Math.round(w.tmax)}°C w dzień`];
+    if (w.sea != null && w.sea >= 18) parts.push(`woda ${Math.round(w.sea)}°C`);
+    if (w.dayHours != null) parts.push(`${dec(w.dayHours)} h dnia`);
+    out.push(parts.join(', '));
+  }
+  if (d.onSite && d.onSite.days >= 0.5) out.push(`${visitDays(d.onSite.days)} zwiedzania na miejscu`);
+  if (d.leave && d.leave.leave === 0) out.push('bez brania urlopu');
+  if (d.local?.priceLevel != null && d.local.priceLevel <= 0.85) out.push(`na miejscu ok. ${pct(1 - d.local.priceLevel)} taniej niż w Polsce`);
+  else if (d.local?.fx && d.local.fx.change >= 0.05) out.push(`złoty o ${pct(d.local.fx.change)} mocniejszy niż rok temu`);
+  if (d.hotel?.discount != null && d.hotel.discount >= 0.1) out.push(`z hotelem ${pct(d.hotel.discount)} taniej niż zwykle`);
+  return out;
+}
+
+const clockDay = (local: string) => `${dayShort(local)} ${local.slice(11, 16)}`;
 const leaveText = (n: number) => (n === 0 ? 'bez urlopu' : n === 1 ? '1 dzień urlopu' : `${n} dni urlopu`);
 
 /**
@@ -242,12 +284,78 @@ function DealFacts({ deal: d }: { deal: Deal }) {
             </span>
           </p>
         )}
+        {d.onSite && (
+          <p className="flex items-start gap-2 text-ink-2">
+            <Clock size={15} className="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+            <span>
+              Na miejscu od {clockDay(d.onSite.arrival)}
+              {d.onSite.estimated && <span className="text-muted"> (ok.)</span>} do {clockDay(d.onSite.departure)}:{' '}
+              <span className="font-semibold text-ink">{visitDays(d.onSite.days)} zwiedzania</span> ({d.onSite.activeHours} h między
+              8:00 a 22:00, po odliczeniu dojazdów z i na lotnisko).
+            </span>
+          </p>
+        )}
         {d.weather && (
           <p className="flex items-start gap-2 text-ink-2">
             <Sun size={15} className="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
             <span>
               W {MONTHS_LOC[d.weather.month]} zwykle <span className="font-semibold text-ink">{Math.round(d.weather.tmax)}°C</span> w
-              dzień, {d.weather.rainDays} dni z deszczem w miesiącu.
+              dzień, {d.weather.rainDays} dni z deszczem w miesiącu
+              {d.weather.sunHours != null && <>, {dec(d.weather.sunHours)} h słońca dziennie</>}.
+              {d.weather.dayHours != null && (
+                <>
+                  {' '}
+                  Dzień trwa {dec(d.weather.dayHours)} h{d.weather.sunset && <>, zachód słońca ok. {d.weather.sunset}</>}.
+                </>
+              )}
+            </span>
+          </p>
+        )}
+        {d.weather?.sea != null && (
+          <p className="flex items-start gap-2 text-ink-2">
+            <Waves size={15} className="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+            <span>
+              Woda w morzu zwykle <span className="font-semibold text-ink">{Math.round(d.weather.sea)}°C</span>
+              {d.weather.sea >= 24 ? ' — ciepła, do kąpieli.' : d.weather.sea >= 21 ? ' — do kąpieli.' : d.weather.sea >= 18 ? ' — chłodna.' : ' — zimna, raczej na spacer.'}
+            </span>
+          </p>
+        )}
+        {d.local && (
+          <p className="flex items-start gap-2 text-ink-2">
+            <Coins size={15} className={`mt-0.5 shrink-0 ${cheapThere(d) ? 'text-green' : 'text-muted'}`} aria-hidden="true" />
+            <span>
+              {d.local.priceLevel != null && (
+                <>
+                  {Math.abs(d.local.priceLevel - 1) < 0.05 ? (
+                    <>Ceny na miejscu podobne jak w Polsce</>
+                  ) : (
+                    <>
+                      Ceny na miejscu ok.{' '}
+                      <span className={`font-semibold ${d.local.priceLevel < 1 ? 'text-green' : 'text-ink'}`}>
+                        {d.local.priceLevel < 1 ? `${pct(1 - d.local.priceLevel)} niższe` : `${pct(d.local.priceLevel - 1)} wyższe`}
+                      </span>{' '}
+                      niż w Polsce
+                    </>
+                  )}
+                  <span className="text-muted"> ({d.local.priceSource})</span>.{' '}
+                </>
+              )}
+              {d.local.fx && (
+                <>
+                  {d.local.fx.unit} {d.local.fx.currency} = {d.local.fx.rate.toLocaleString('pl-PL', { maximumFractionDigits: 2 })} zł
+                  {Math.abs(d.local.fx.change) >= 0.02 ? (
+                    <>
+                      ; złoty{' '}
+                      <span className={`font-semibold ${d.local.fx.change > 0 ? 'text-green' : 'text-amber'}`}>
+                        {d.local.fx.change > 0 ? 'mocniejszy' : 'słabszy'} o {pct(Math.abs(d.local.fx.change))}
+                      </span>{' '}
+                      niż rok temu.
+                    </>
+                  ) : (
+                    <>; złoty tak samo mocny jak rok temu.</>
+                  )}
+                </>
+              )}
             </span>
           </p>
         )}
@@ -279,8 +387,20 @@ function DealFacts({ deal: d }: { deal: Deal }) {
                 <dd className="text-right tabular-nums">{money(c.hotel)}</dd>
               </>
             )}
+            {c.spending > 0 && (
+              <>
+                <dt>Wydatki na miejscu (ok.)</dt>
+                <dd className="text-right tabular-nums">{money(c.spending)}</dd>
+              </>
+            )}
             <dt className="mt-1 border-t border-line pt-1 font-semibold text-ink">Razem</dt>
             <dd className="mt-1 border-t border-line pt-1 text-right font-bold text-ink tabular-nums">{money(c.total)}</dd>
+            {c.perDay != null && d.onSite && (
+              <>
+                <dt className="text-muted">Na dzień zwiedzania</dt>
+                <dd className="text-right text-muted tabular-nums">{money(c.perDay)}</dd>
+              </>
+            )}
           </dl>
         </div>
       )}
@@ -292,12 +412,15 @@ export function DealRow({
   deal,
   open,
   highlighted,
+  surprise = false,
   onToggle,
   onHover,
 }: {
   deal: Deal;
   open: boolean;
   highlighted: boolean;
+  /** Wylosowana przez „Zaskocz mnie” — pokazujemy powody. */
+  surprise?: boolean;
   onToggle: () => void;
   onHover: (code: string | null) => void;
 }) {
@@ -320,7 +443,7 @@ export function DealRow({
   return (
     <li
       id={domId}
-      className={`relative scroll-mt-16 border-b lg:scroll-mt-[14rem] border-line transition-colors ${
+      className={`relative scroll-mt-16 border-b lg:scroll-mt-[17rem] border-line transition-colors ${
         open ? 'bg-panel-2' : highlighted ? 'bg-panel-2/60' : ''
       }`}
       onPointerEnter={() => onHover(d.destination.code)}
@@ -371,8 +494,17 @@ export function DealRow({
             )}
             {d.outbound.carrier && <span>, {d.outbound.carrier}</span>}
           </span>
-          {(d.leave || d.weather) && (
+          {(d.leave || d.weather || d.onSite) && (
             <span className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[13px] text-ink-2">
+              {d.onSite && (
+                <span
+                  className="inline-flex items-center gap-1"
+                  title={`Na miejscu ${d.onSite.hours} h, w tym ${d.onSite.activeHours} h między 8:00 a 22:00 (po odliczeniu dojazdów z i na lotnisko)`}
+                >
+                  <Clock size={13} className="text-muted" aria-hidden="true" />
+                  {visitDays(d.onSite.days)} na miejscu
+                </span>
+              )}
               {d.leave && (
                 <span className="inline-flex items-center gap-1">
                   <CalendarDays size={13} className="text-muted" aria-hidden="true" />
@@ -387,6 +519,18 @@ export function DealRow({
                     <Sun size={13} className="text-muted" aria-hidden="true" />
                   )}
                   {Math.round(d.weather.tmax)}°C
+                </span>
+              )}
+              {d.weather?.sea != null && d.weather.sea >= 18 && (
+                <span className="inline-flex items-center gap-1" title={`Woda w morzu zwykle ${d.weather.sea}°C`}>
+                  <Waves size={13} className="text-muted" aria-hidden="true" />
+                  {Math.round(d.weather.sea)}°C
+                </span>
+              )}
+              {cheapThere(d) && (
+                <span className="inline-flex items-center gap-1 text-green">
+                  <Coins size={13} aria-hidden="true" />
+                  tanio na miejscu
                 </span>
               )}
             </span>
@@ -431,6 +575,18 @@ export function DealRow({
 
       {open && (
         <div id={`${domId}-more`} className="space-y-5 px-4 pb-5 sm:px-5">
+          {surprise && (
+            <div className="rounded-lg border border-cyan-dim bg-cyan/5 p-3 text-[14px]">
+              <p className="mb-1 flex items-center gap-2 font-semibold text-ink">
+                <Dices size={15} className="text-cyan" aria-hidden="true" /> Wylosowane dla Ciebie, bo:
+              </p>
+              <ul className="list-inside list-disc space-y-0.5 text-ink-2 marker:text-cyan">
+                {whyThis(d).map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="space-y-1.5 rounded-lg border border-line bg-bg/60 p-3">
             <LegLine leg={d.outbound} label="Wylot" />
             {d.inbound && <LegLine leg={d.inbound} label="Powrót" />}

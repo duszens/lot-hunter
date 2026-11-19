@@ -83,7 +83,7 @@ export function upsertAirport(a: Airport, source: string) {
 }
 
 for (const [code, a] of Object.entries(HOME_AIRPORTS)) {
-  upsertAirport({ code, name: a.name, city: a.city, country: 'Polska', countryCode: 'pl', lat: a.lat, lon: a.lon, tz: 'Europe/Warsaw' }, 'ryanair');
+  upsertAirport({ code, ...a }, 'ryanair');
 }
 
 export function getAirports(): Map<string, Airport> {

@@ -12,7 +12,14 @@ import { hotelSearchLinks, ryanairReturnLink, stayWindow } from './links.ts';
 import { hotelsForStay, type DealHotel, type HotelData } from './hotels.ts';
 import { leaveFor, type LeaveInfo } from './holidays.ts';
 import { CLIMATE } from './climate.ts';
+import { SEA } from './sea.ts';
+import { PRICE_LEVEL } from './price-levels.ts';
+import { sunDay } from './sun.ts';
+import { onSiteTime, type OnSite } from './onsite.ts';
 import { tripCost, type CostBreakdown, type TripSettings } from './trip.ts';
+import type { FxInfo } from './static-data.ts';
+
+export type { OnSite } from './onsite.ts';
 
 export interface Airport {
   code: string;
@@ -55,6 +62,8 @@ export interface Dataset {
   baselines: Map<string, number>;
   /** Ceny hoteli na terminy pobytu (opcjonalnie). */
   hotels?: HotelData;
+  /** Kursy walut w krajach docelowych (kod kraju → kurs NBP). */
+  fx?: Record<string, FxInfo>;
 }
 
 export type TripType = 'return' | 'oneway' | 'openjaw';
@@ -79,13 +88,22 @@ export interface DealQuery {
   maxLeave?: number;
   /** Średnia temperatura maks. w miesiącu wyjazdu co najmniej (°C). */
   minTemp?: number;
+  /** Temperatura morza co najmniej (°C) — tylko kierunki nadmorskie. */
+  minSea?: number;
+  /** Długość dnia co najmniej (godziny od wschodu do zachodu słońca). */
+  minDaylight?: number;
+  /** Budżet na osobę: pełny koszt (loty, bagaż, dojazd, nocleg, wydatki) nie wyższy niż (zł). */
+  budget?: number;
   /** Osoby, bagaż, dojazd — do pełnego kosztu wyjazdu. */
   trip?: TripSettings;
   minDiscount: number; // 0..1
   perRoute: number;
-  sort: 'score' | 'price' | 'date' | 'discount' | 'package' | 'combo' | 'full';
+  sort: SortKey;
   limit: number;
 }
+
+export type SortKey = 'score' | 'price' | 'date' | 'discount' | 'package' | 'combo' | 'full' | 'value';
+export const SORT_KEYS: SortKey[] = ['score', 'price', 'date', 'discount', 'package', 'combo', 'full', 'value'];
 
 export interface Leg {
   from: string;
@@ -106,6 +124,21 @@ export interface Weather {
   month: number; // 0–11
   tmax: number;
   rainDays: number;
+  /** Godziny słońca dziennie (średnio w miesiącu). */
+  sunHours: number | null;
+  /** Temperatura morza w miesiącu (null = miasto nie leży nad morzem). */
+  sea: number | null;
+  /** Długość dnia w środku pobytu (h) i zachód słońca (czas lokalny). */
+  dayHours: number | null;
+  sunset: string | null;
+}
+
+/** Ceny i waluta na miejscu. */
+export interface LocalInfo {
+  /** Poziom cen względem Polski (1,3 = o 30% drożej). */
+  priceLevel: number | null;
+  priceSource: string | null;
+  fx: FxInfo | null;
 }
 
 export interface Deal {
@@ -140,6 +173,9 @@ export interface Deal {
   weather: Weather | null;
   /** Pełny koszt na osobę (gdy podano ustawienia wyjazdu). */
   cost: CostBreakdown | null;
+  /** Realny czas na miejscu (wyjazdy z powrotem, gdy znamy godziny lotów). */
+  onSite: OnSite | null;
+  local: LocalInfo | null;
 }
 
 export interface RouteCalendar {
@@ -209,13 +245,31 @@ const toLeg = (f: Fare): Leg => ({
   firstSeen: f.firstSeen ?? null,
 });
 
-/** Normy pogodowe dla kierunku w miesiącu środka pobytu. */
-export function weatherFor(dest: string, outDate: string, backDate: string | null): Weather | null {
+/** Normy pogodowe dla kierunku w miesiącu środka pobytu, temperatura morza i długość dnia. */
+export function weatherFor(dest: string, outDate: string, backDate: string | null, ap?: Airport): Weather | null {
   const c = CLIMATE[dest];
   if (!c) return null;
   const mid = backDate ? addDays(outDate, Math.floor(diffDays(outDate, backDate) / 2)) : outDate;
   const month = Number(mid.slice(5, 7)) - 1;
-  return { month, tmax: c[month][0], rainDays: c[month][1] };
+  // długość dnia bez strefy czasowej (szybko, do filtrów); zachód słońca dopiero dla wybranych okazji
+  const sun = ap?.lat != null && ap.lon != null ? sunDay(ap.lat, ap.lon, mid) : null;
+  return {
+    month,
+    tmax: c[month][0],
+    rainDays: c[month][1],
+    sunHours: c[month][2] ?? null,
+    sea: SEA[dest]?.[month] ?? null,
+    dayHours: sun?.hours ?? null,
+    sunset: null,
+  };
+}
+
+/** Poziom cen i kurs waluty w kraju kierunku. */
+export function localFor(countryCode: string, fx?: Record<string, FxInfo>): LocalInfo | null {
+  const pl = PRICE_LEVEL[countryCode];
+  const f = fx?.[countryCode] ?? null;
+  if (!pl && !f) return null;
+  return { priceLevel: pl?.[0] ?? null, priceSource: pl?.[1] ?? null, fx: f };
 }
 
 /** 0–100: głównie wielkość rabatu względem typowej ceny, plus pozycja wśród terminów na trasie. */
@@ -273,6 +327,42 @@ function neighbours(data: Dataset, d: string, origins: Set<string>) {
 
 export function findDeals(data: Dataset, q: DealQuery, today: string): { deals: Deal[]; candidates: number } {
   const { airports, calendars: cal, baselines: base } = data;
+  const people = q.trip?.people ?? 2;
+  const enriched = new Set<Deal>();
+  /** Hotel, czas na miejscu i pełny koszt — liczone tylko dla okazji, które mogą trafić na listę. */
+  const enrich = (x: Deal) => {
+    if (enriched.has(x)) return;
+    enriched.add(x);
+    // objazdówka: noclegi w dwóch miastach — ceny hoteli tylko dla zwykłych wyjazdów
+    if (x.tripType !== 'openjaw') {
+      x.hotel = hotelsForStay(
+        data.hotels,
+        x.destination.code,
+        x.destination.city,
+        x.stay,
+        { price: x.price, typical: x.typicalPrice, percentile: x.percentile },
+        people,
+      );
+    }
+    const dAp = airports.get(x.destination.code);
+    if (x.inbound) {
+      x.onSite = onSiteTime(x.outbound, x.inbound, airports.get(x.origin.code), dAp, airports.get(x.inbound.from));
+    }
+    if (x.weather && dAp?.lat != null && dAp.lon != null) {
+      const mid = x.inbound ? addDays(x.outbound.date, Math.floor(diffDays(x.outbound.date, x.inbound.date) / 2)) : x.outbound.date;
+      x.weather.sunset = sunDay(dAp.lat, dAp.lon, mid, dAp.tz).sunset;
+    }
+    x.local = localFor(x.destination.countryCode, data.fx);
+    if (q.trip) {
+      const legs = [x.outbound, ...(x.inbound ? [x.inbound] : [])];
+      x.cost = tripCost(q.trip, x.price, legs, q.origins, x.hotel?.stayTotal ?? null, {
+        // dni wydatków: dni kalendarzowe poza domem (w jedną stronę — bez wydatków)
+        spendDays: x.nights != null ? x.nights + 1 : 0,
+        priceLevel: x.local?.priceLevel ?? null,
+        activeDays: x.onSite?.days ?? null,
+      });
+    }
+  };
   const from = q.dateFrom && q.dateFrom > today ? q.dateFrom : addDays(today, 1);
   const to = q.dateTo ?? '9999-12-31';
   const origins = new Set(q.origins);
@@ -368,7 +458,10 @@ export function findDeals(data: Dataset, q: DealQuery, today: string): { deals: 
     const good = routeDeals
       .filter((x) => x.discount >= q.minDiscount || (x.percentile <= 0.03 && x.discount >= q.minDiscount * 0.6))
       .filter((x) => !q.maxPrice || x.price <= q.maxPrice)
+      .filter((x) => !q.budget || x.price <= q.budget)
       .filter((x) => q.minTemp == null || (x.weather != null && x.weather.tmax >= q.minTemp))
+      .filter((x) => q.minSea == null || (x.weather?.sea != null && x.weather.sea >= q.minSea))
+      .filter((x) => q.minDaylight == null || (x.weather?.dayHours != null && x.weather.dayHours >= q.minDaylight))
       .sort((a, b) => b.score - a.score || a.price - b.price);
 
     // kilka najlepszych terminów na trasę, rozłożonych w czasie
@@ -376,31 +469,20 @@ export function findDeals(data: Dataset, q: DealQuery, today: string): { deals: 
     for (const x of good) {
       if (picked.length >= q.perRoute) break;
       if (picked.some((p) => Math.abs(diffDays(p.outbound.date, x.outbound.date)) < 6)) continue;
+      if (q.budget) {
+        // budżet obejmuje wszystko: bez ceny noclegu nie da się go sprawdzić
+        enrich(x);
+        if (x.stay && x.stay.nights > 0 && x.tripType !== 'openjaw' && !x.hotel) continue;
+        if ((x.cost?.total ?? x.price) > q.budget) continue;
+      }
       picked.push(x);
     }
     all.push(...picked);
   }
 
-  const people = q.trip?.people ?? 2;
-  for (const x of all) {
-    // objazdówka: noclegi w dwóch miastach — ceny hoteli tylko dla zwykłych wyjazdów
-    if (x.tripType !== 'openjaw') {
-      x.hotel = hotelsForStay(
-        data.hotels,
-        x.destination.code,
-        x.destination.city,
-        x.stay,
-        { price: x.price, typical: x.typicalPrice, percentile: x.percentile },
-        people,
-      );
-    }
-    if (q.trip) {
-      const legs = [x.outbound, ...(x.inbound ? [x.inbound] : [])];
-      x.cost = tripCost(q.trip, x.price, legs, q.origins, x.hotel?.stayTotal ?? null);
-    }
-  }
+  for (const x of all) enrich(x);
 
-  const sorters: Record<DealQuery['sort'], (a: Deal, b: Deal) => number> = {
+  const sorters: Record<SortKey, (a: Deal, b: Deal) => number> = {
     score: (a, b) => b.score - a.score || a.price - b.price,
     price: (a, b) => a.price - b.price,
     date: (a, b) => a.outbound.date.localeCompare(b.outbound.date) || a.price - b.price,
@@ -413,6 +495,8 @@ export function findDeals(data: Dataset, q: DealQuery, today: string): { deals: 
     full: (a, b) =>
       Number(a.hotel == null && a.tripType !== 'oneway') - Number(b.hotel == null && b.tripType !== 'oneway') ||
       (a.cost?.total ?? a.price) - (b.cost?.total ?? b.price),
+    // najniższy koszt dnia zwiedzania (pełny koszt / dni na miejscu); bez godzin lotów na końcu
+    value: (a, b) => (a.cost?.perDay ?? Infinity) - (b.cost?.perDay ?? Infinity) || b.score - a.score,
   };
   all.sort(sorters[q.sort]);
   return { deals: all.slice(0, q.limit), candidates };
@@ -472,8 +556,10 @@ function buildDeal(
     hotelLinks: stay ? hotelSearchLinks(destination.city, destination.countryCode, stay) : [],
     hotel: null, // uzupełniane w findDeals tylko dla wybranych okazji
     leave: ret ? leaveFor(out.date, out.depTime, ret.date) : null,
-    weather: weatherFor(d, out.date, ret?.date ?? null),
+    weather: weatherFor(d, out.date, ret?.date ?? null, dAp),
     cost: null,
+    onSite: null,
+    local: null,
   };
 }
 

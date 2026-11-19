@@ -11,7 +11,10 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 const OUT = new URL('../shared/climate.ts', import.meta.url);
 const SRC = process.argv[2] ?? 'https://lot-hunter.xyz/data/lot-hunter.json';
 
-const data = await (await fetch(SRC, { headers: { 'user-agent': 'Mozilla/5.0 (lot-hunter climate)' } })).json();
+// adres strony albo lokalny plik (np. po `npm run export -- --out /tmp/x`)
+const data = /^https?:/.test(SRC)
+  ? await (await fetch(SRC, { headers: { 'user-agent': 'Mozilla/5.0 (lot-hunter climate)' } })).json()
+  : JSON.parse(readFileSync(SRC, 'utf8'));
 // istniejące wpisy: każda linia "  KOD: [[...]],"
 const climate = {};
 if (existsSync(OUT)) {

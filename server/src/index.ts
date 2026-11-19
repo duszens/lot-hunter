@@ -4,9 +4,11 @@ import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { config, ROOT } from './config.ts';
 import { findDeals, loadDataset, routeCalendar, type DealQuery } from './deals.ts';
-import { weekendGrid } from '../../shared/engine.ts';
+import { SORT_KEYS, weekendGrid } from '../../shared/engine.ts';
 import { todayPL } from './dates.ts';
 import { buildMeta } from './meta.ts';
+import { fetchFx } from './fx.ts';
+import type { Meta } from '../../shared/static-data.ts';
 import { lastScan, runScan, scanState, startScheduler } from './scanner.ts';
 
 const app = Fastify({ logger: { level: config.production ? 'info' : 'warn' } });
@@ -20,14 +22,22 @@ const int = (v: unknown, def: number, min: number, max: number) => {
 };
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
-app.get('/api/meta', async () => buildMeta());
+// kursy NBP zmieniają się raz dziennie
+let fxCache: { day: string; fx: Meta['fx'] } | null = null;
+app.get('/api/meta', async () => {
+  const meta = buildMeta();
+  if (fxCache?.day !== todayPL()) {
+    fxCache = { day: todayPL(), fx: await fetchFx(meta.countries.map((c) => c.code)).catch(() => undefined) };
+  }
+  return { ...meta, fx: fxCache.fx };
+});
 
 app.get('/api/deals', async (req) => {
   const q = req.query as Record<string, string | undefined>;
   const origins = (list(q.origins) ?? config.origins).filter((o) => config.origins.includes(o));
   const minNights = int(q.minNights, 2, 1, 30);
   const query: DealQuery = {
-    origins: origins.length ? origins : config.origins,
+    origins: origins.length ? origins : config.homeOrigins,
     tripType: q.tripType === 'oneway' || q.tripType === 'openjaw' ? q.tripType : 'return',
     minNights,
     maxNights: Math.max(minNights, int(q.maxNights, 7, 1, 30)),
@@ -46,16 +56,20 @@ app.get('/api/deals', async (req) => {
       ? {
           people: int(q.people, 2, 1, 4),
           bagCost: int(q.bag, 0, 0, 1000),
+          dailySpend: int(q.spend, 0, 0, 2000),
           transfer: Object.fromEntries(config.origins.map((o) => [o, int(q[`t${o}`], 0, 0, 1000)])),
         }
       : undefined,
-    minDiscount: int(q.minDiscount, 25, 0, 90) / 100,
+    minDiscount: int(q.minDiscount, 25, -100, 90) / 100,
     perRoute: int(q.perRoute, 3, 1, 20),
-    sort: (['score', 'price', 'date', 'discount', 'package', 'combo', 'full'] as const).find((s) => s === q.sort) ?? 'score',
+    minSea: q.minSea != null && q.minSea !== '' ? int(q.minSea, 0, 0, 35) : undefined,
+    minDaylight: q.minDaylight != null && q.minDaylight !== '' ? int(q.minDaylight, 0, 0, 24) : undefined,
+    budget: q.budget ? int(q.budget, 0, 0, 100000) || undefined : undefined,
+    sort: SORT_KEYS.find((s) => s === q.sort) ?? 'score',
     limit: int(q.limit, 120, 1, 500),
   };
   const t0 = performance.now();
-  const { deals, candidates } = findDeals(query);
+  const { deals, candidates } = findDeals(query, fxCache?.fx);
   return { deals, candidates, tookMs: Math.round(performance.now() - t0), query };
 });
 
@@ -72,7 +86,7 @@ app.get('/api/weekends', async (req) => {
   const origins = (list(q.origins) ?? config.origins).filter((o) => config.origins.includes(o));
   return weekendGrid(
     loadDataset(),
-    { origins: origins.length ? origins : config.origins, mixAirports: q.mixAirports !== '0', countries: list(q.countries) },
+    { origins: origins.length ? origins : config.homeOrigins, mixAirports: q.mixAirports !== '0', countries: list(q.countries) },
     todayPL(),
   );
 });

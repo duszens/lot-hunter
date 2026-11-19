@@ -16,6 +16,10 @@ export interface GeoAirport {
   countryCode: string;
   lat: number | null;
   lon: number | null;
+  /** Lotnisko wylotu spoza głównych (KTW, KRK) — na stronie do włączenia. */
+  extra?: boolean;
+  /** Kierunek: lotniska wylotu, z których są loty. */
+  from?: string[];
 }
 
 export interface ScanState {
@@ -42,10 +46,23 @@ export interface Meta {
   horizonDays: number;
   /** Okazje z kartą udostępniania (o/<slug>.html) — slugi z shared/share.ts. */
   shared?: string[];
+  /** Kursy walut w krajach docelowych (NBP) — klucz: kod kraju. */
+  fx?: Record<string, FxInfo>;
 }
 
-/** [nazwa, miasto, kraj, kod kraju, lat, lon] */
-type AirportTuple = [string, string, string, string, number | null, number | null];
+export interface FxInfo {
+  currency: string;
+  /** Ile złotych za 1 jednostkę (albo za `unit` jednostek, np. 100 HUF). */
+  rate: number;
+  unit: number;
+  /** Zmiana siły złotego w rok: +0,08 = za złotówkę kupisz o 8% więcej niż rok temu. */
+  change: number;
+  /** Data kursu (YYYY-MM-DD). */
+  date: string;
+}
+
+/** [nazwa, miasto, kraj, kod kraju, lat, lon, strefa czasowa] */
+type AirportTuple = [string, string, string, string, number | null, number | null, (string | null)?];
 /**
  * [data, cena, poprzednia cena, wylot, przylot, indeks dostawcy, przewoźnik, link (null = domyślny),
  *  najniższa widziana cena (null = równa obecnej lub brak), ile dni temu pierwsza obserwacja]
@@ -103,7 +120,7 @@ export function encodeStatic(data: Dataset, meta: Meta): StaticFile {
       ]);
   }
   const airports: StaticFile['airports'] = {};
-  for (const a of data.airports.values()) airports[a.code] = [a.name, a.city, a.country, a.countryCode, a.lat, a.lon];
+  for (const a of data.airports.values()) airports[a.code] = [a.name, a.city, a.country, a.countryCode, a.lat, a.lon, a.tz ?? null];
   return {
     version: 1,
     generatedAt: new Date().toISOString(),
@@ -118,9 +135,9 @@ export function encodeStatic(data: Dataset, meta: Meta): StaticFile {
 
 export function decodeStatic(file: StaticFile, today: string): Dataset {
   const airports = new Map<string, Airport>(
-    Object.entries(file.airports).map(([code, [name, city, country, countryCode, lat, lon]]) => [
+    Object.entries(file.airports).map(([code, [name, city, country, countryCode, lat, lon, tz]]) => [
       code,
-      { code, name, city, country, countryCode, lat, lon },
+      { code, name, city, country, countryCode, lat, lon, tz: tz ?? null },
     ]),
   );
   const fares: Fare[] = [];
@@ -150,5 +167,6 @@ export function decodeStatic(file: StaticFile, today: string): Dataset {
     calendars: buildCalendars(fares, today),
     baselines: new Map(Object.entries(file.baselines)),
     hotels: file.hotels,
+    fx: file.meta.fx,
   };
 }

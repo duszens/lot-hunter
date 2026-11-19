@@ -34,7 +34,12 @@ Inne komendy: `npm run check:travelpayouts` (test tokenu), `npm test`, `npm run 
 - pogoda w miesiącu wyjazdu i filtr „ciepło”,
 - objazdówki: przylot do jednego miasta, powrót z innego,
 - pełny koszt na osobę: osoby, bagaż, dojazd na lotnisko z Twojego miasta,
-- „kupić teraz czy czekać?” z historii cen, karty udostępniania z podglądem.
+- „kupić teraz czy czekać?” z historii cen, karty udostępniania z podglądem,
+- realny czas na miejscu (dni zwiedzania z godzin lotów) i sortowanie „najtaniej za dzień na miejscu”,
+- temperatura morza i długość dnia (filtry „woda w morzu”, „długość dnia”, podpisy „morze” na mapie),
+- budżet na osobę „wszystko w cenie” (loty, bagaż, dojazd, nocleg, wydatki na miejscu),
+- poziom cen w kraju i siła złotego względem roku temu (Eurostat, Bank Światowy, NBP),
+- okoliczne lotniska (Wrocław, Ostrawa, Rzeszów) z kosztem dojazdu, przycisk „Zaskocz mnie”.
 
 Szczegóły w sekcji 12 dokumentacji.
 
@@ -44,6 +49,9 @@ Szczegóły w sekcji 12 dokumentacji.
 |---|---|---|
 | Ryanair (publiczne endpointy ryanair.com) | nie | Wszystkie trasy z KTW/KRK, najtańsza cena na każdy dzień, w obie strony, ~6 mies. do przodu |
 | Travelpayouts / Aviasales Data API | darmowy token | Wizz Air, LOT i inni przewoźnicy (ceny z cache Aviasales, rzadsze) |
+| Open-Meteo (archiwum pogody i Marine) | nie | normy pogodowe i temperatura morza (skrypty `scripts/build-climate.mjs`, `build-sea.mjs`) |
+| Eurostat, Bank Światowy | nie | poziom cen w krajach (`scripts/build-price-levels.mjs`, raz do roku) |
+| NBP | nie | kursy walut dziś i rok temu (przy każdym eksporcie) |
 
 Wizz Air nie udostępnia API bez ochrony antybotowej, dlatego trafia do aplikacji przez Travelpayouts.
 Żeby go włączyć: załóż konto na travelpayouts.com, skopiuj token API do `TRAVELPAYOUTS_TOKEN` w `.env`

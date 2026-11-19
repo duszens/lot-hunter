@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BAG_OPTIONS, HOME_CITIES, transferEstimate } from '../../../shared/trip';
+import { BAG_OPTIONS, HOME_CITIES, SPEND_OPTIONS, transferEstimate } from '../../../shared/trip';
 import type { GeoAirport, TripSettings } from './api';
 
-export { BAG_OPTIONS, HOME_CITIES };
+export { BAG_OPTIONS, HOME_CITIES, SPEND_OPTIONS };
 
 /** Ustawienia wyjazdu wybrane na stronie (zapamiętywane w przeglądarce). */
 export interface TripPrefs {
@@ -11,10 +11,12 @@ export interface TripPrefs {
   /** id miasta z HOME_CITIES, 'custom' (własne kwoty) albo '' (bez dojazdu) */
   home: string;
   custom: Record<string, number>;
+  /** Wydatki na miejscu (id z SPEND_OPTIONS). */
+  spend: (typeof SPEND_OPTIONS)[number]['id'];
 }
 
 const KEY = 'lot-hunter:trip';
-const DEFAULT: TripPrefs = { people: 2, bag: 'none', home: '', custom: {} };
+const DEFAULT: TripPrefs = { people: 2, bag: 'none', home: '', custom: {}, spend: 'none' };
 
 function load(): TripPrefs {
   try {
@@ -34,9 +36,12 @@ export function transfers(prefs: TripPrefs, origins: GeoAirport[]) {
     return out;
   }
   const city = HOME_CITIES.find((c) => c.id === prefs.home);
-  if (!city) return out;
+  // bez wybranego miasta: dojazd na główne lotniska pomijamy, ale na okoliczne (Wrocław, Ostrawa, Rzeszów)
+  // liczymy z Katowic — inaczej powrót do dalekiego lotniska wyglądałby na darmowy
+  const from = city ?? HOME_CITIES[0];
   for (const o of origins) {
-    const t = transferEstimate(city, o);
+    if (!city && !o.extra) continue;
+    const t = transferEstimate(from, o);
     if (t) out[o.code] = t;
   }
   return out;
@@ -56,6 +61,7 @@ export function useTrip(origins: GeoAirport[] | undefined) {
     return {
       people: prefs.people,
       bagCost: BAG_OPTIONS.find((b) => b.id === prefs.bag)?.cost ?? 0,
+      dailySpend: SPEND_OPTIONS.find((o) => o.id === prefs.spend)?.cost ?? 0,
       transfer: Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.cost])),
     };
   }, [prefs, origins]);

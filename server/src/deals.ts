@@ -66,9 +66,9 @@ export function loadDataset(today = todayPL()): Dataset {
   };
 }
 
-export function findDeals(q: DealQuery) {
+export function findDeals(q: DealQuery, fx?: Dataset['fx']) {
   const today = todayPL();
-  return engine.findDeals(loadDataset(today), q, today);
+  return engine.findDeals({ ...loadDataset(today), fx }, q, today);
 }
 
 export function routeCalendar(o: string, d: string, back?: string, backFrom?: string) {

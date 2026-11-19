@@ -13,7 +13,7 @@ if (!args.includes('--deals-only')) {
 }
 
 const { deals, candidates } = findDeals({
-  origins: config.origins,
+  origins: config.homeOrigins,
   tripType: args.includes('--oneway') ? 'oneway' : 'return',
   minNights: 2,
   maxNights: 7,
