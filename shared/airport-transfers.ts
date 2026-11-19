@@ -60,6 +60,10 @@ const T: Record<string, AirportTuple> = {
     ['metro', 'Metro L9 Sud (bilet lotniskowy)', 'Zona Universitària', 35, 5.5, 41.3845, 2.1124],
   ]],
   BDS: ['Brindisi, centrum', 40.6380, 17.9460, [['bus', 'Autobus STP', 'Brindisi, dworzec', 20, 1.1, 40.6333, 17.9400]]],
+  BEG: ['Belgrad, Knez Mihailova', 44.8176, 20.4569, [
+    ['bus', 'Autobus 72 (komunikacja bezpłatna)', 'Zeleni venac', 35, 0, 44.8136, 20.4590],
+    ['bus', 'Minibus A1', 'Slavija', 30, 400, 44.8027, 20.4664],
+  ]],
   BEM: ['Beni Mellal, centrum', 32.3373, -6.3498, [['taxi', 'Taksówka', null, 20, 150]]],
   BER: ['Berlin, Mitte', 52.5200, 13.4050, [
     ['train', 'FEX Airport Express (bilet ABC)', 'Berlin Hauptbahnhof', 30, 4.7, 52.5251, 13.3694],
@@ -126,6 +130,7 @@ const T: Record<string, AirportTuple> = {
     ['bus', 'Dublin Bus 16 / 41', 'O’Connell Street', 45, 2.6],
     ['taxi', 'Taksówka', null, 30, 30],
   ]],
+  DUS: ['Düsseldorf, stare miasto', 51.2260, 6.7730, [['train', 'S-Bahn S11 / RE', 'Düsseldorf Hauptbahnhof', 12, 3.3, 51.2200, 6.7940]]],
   EDI: ['Edynburg, Princes Street', 55.9520, -3.1960, [
     ['tram', 'Tramwaj', 'Princes Street', 35, 7.5],
     ['bus', 'Airlink 100', 'Waverley Bridge', 30, 5.5, 55.9516, -3.1913],
@@ -136,6 +141,10 @@ const T: Record<string, AirportTuple> = {
     ['bus', 'Skylink', 'Derby, dworzec autobusowy', 40, 7, 52.9205, -1.4730],
   ]],
   ESU: ['As-Sawira, medina', 31.5120, -9.7700, [['taxi', 'Taksówka (stała stawka)', null, 25, 150]]],
+  EVN: ['Erywań, plac Republiki', 40.1777, 44.5126, [
+    ['bus', 'Autobus 201', 'Erywań, centrum', 30, 300],
+    ['taxi', 'Taksówka (aplikacja)', null, 20, 3000],
+  ]],
   EXT: ['Exeter, centrum', 50.7250, -3.5270, [['bus', 'Stagecoach 56', 'Exeter, dworzec autobusowy', 30, 3]]],
   FAO: ['Faro, centrum', 37.0170, -7.9350, [['bus', 'Próximo 16', 'Faro, centrum', 20, 2.35]]],
   FCO: ['Rzym, Termini', 41.9010, 12.5010, [
@@ -159,6 +168,7 @@ const T: Record<string, AirportTuple> = {
   FMO: ['Münster, centrum', 51.9570, 7.6350, [['bus', 'Schnellbus S50', 'Münster Hauptbahnhof', 30, 7, 51.9566, 7.6352]]],
   FNC: ['Funchal, centrum', 32.6480, -16.9080, [['coach', 'Aerobus SAM', 'Funchal, centrum', 30, 5]]],
   FNI: ['Nîmes, centrum', 43.8360, 4.3600, [['bus', 'Autobus lotniskowy', 'Nîmes, dworzec', 25, 6.2, 43.8328, 4.3657]]],
+  FRA: ['Frankfurt, Römer', 50.1105, 8.6821, [['train', 'S-Bahn S8 / S9', 'Hauptwache', 15, 6.3, 50.1140, 8.6787]]],
   FSC: ['Porto-Vecchio', 41.5910, 9.2790, [['taxi', 'Taksówka', null, 30, 70]]],
   FUE: ['Puerto del Rosario', 28.5000, -13.8620, [
     ['bus', 'Tiadhe linia 3', 'Puerto del Rosario', 15, 1.4],
@@ -176,6 +186,7 @@ const T: Record<string, AirportTuple> = {
     ['coach', 'Sagalés do Barcelony', 'Barcelona Nord', 75, 18, 41.3949, 2.1832],
   ]],
   GVA: ['Genewa, Cornavin', 46.2100, 6.1420, [['train', 'Pociąg (darmowy bilet z hali przylotów)', 'Genève-Cornavin', 7, 0]]],
+  GZP: ['Alanya, centrum', 36.5440, 31.9990, [['coach', 'Havaş', 'Alanya, centrum', 45, 200]]],
   HAM: ['Hamburg, Hauptbahnhof', 53.5530, 10.0060, [['train', 'S-Bahn S1', 'Hamburg Hauptbahnhof', 25, 3.9]]],
   HEL: ['Helsinki, centrum', 60.1700, 24.9410, [['train', 'Pociąg I / P', 'Helsinki Central', 30, 4.1]]],
   HER: ['Heraklion, centrum', 35.3390, 25.1330, [['bus', 'Autobus 78', 'Plac Eleftherias', 20, 1.2]]],
@@ -221,6 +232,10 @@ const T: Record<string, AirportTuple> = {
   LIS: ['Lizbona, Baixa', 38.7100, -9.1390, [
     ['metro', 'Metro linia czerwona (z przesiadką)', 'Baixa-Chiado', 30, 2.35],
     ['taxi', 'Taksówka', null, 20, 15],
+  ]],
+  LJU: ['Lublana, Prešernov trg', 46.0514, 14.5060, [
+    ['bus', 'Autobus Nomago', 'Ljubljana, dworzec autobusowy', 45, 4.1, 46.0580, 14.5100],
+    ['coach', 'Shuttle (GoOpti i inni)', 'Ljubljana, centrum', 30, 9],
   ]],
   LNZ: ['Linz, centrum', 48.3060, 14.2860, [['bus', 'Autobus 601', 'Linz Hauptbahnhof', 20, 3.4, 48.2905, 14.2914]]],
   LPA: ['Las Palmas, San Telmo', 28.1000, -15.4140, [
@@ -337,9 +352,15 @@ const T: Record<string, AirportTuple> = {
   ]],
   STR: ['Stuttgart, centrum', 48.7780, 9.1800, [['train', 'S-Bahn S2 / S3', 'Stuttgart Hauptbahnhof', 27, 3.9, 48.7840, 9.1820]]],
   SUF: ['Lamezia Terme, centrum', 38.9660, 16.3090, [['bus', 'Autobus lotniskowy', 'Lamezia Terme Centrale', 15, 1.5, 38.9050, 16.2560]]],
+  SVG: ['Stavanger, centrum', 58.9700, 5.7331, [['coach', 'Flybussen', 'Stavanger, centrum', 30, 180]]],
   SVQ: ['Sewilla, centrum', 37.3890, -5.9920, [['bus', 'Autobus EA', 'Plaza de Armas', 35, 4, 37.3925, -6.0020]]],
   SZG: ['Salzburg, stare miasto', 47.8000, 13.0440, [['bus', 'Autobus 2', 'Salzburg Hauptbahnhof', 20, 3.1, 47.8128, 13.0455]]],
   SZZ: ['Szczecin, centrum', 53.4280, 14.5530, [['coach', 'Autobus lotniskowy', 'Szczecin Główny', 45, 35, 53.4180, 14.5500]]],
+  TAS: ['Taszkent, plac Amira Timura', 41.3111, 69.2797, [['taxi', 'Taksówka (aplikacja Yandex Go)', null, 20, 50000]]],
+  TBS: ['Tbilisi, plac Wolności', 41.6934, 44.8015, [
+    ['bus', 'Autobus 337', 'Plac Wolności', 40, 1],
+    ['taxi', 'Taksówka (aplikacja Bolt)', null, 25, 35],
+  ]],
   TFS: ['Los Cristianos', 28.0520, -16.7160, [
     ['bus', 'TITSA 111 / 450', 'Los Cristianos', 20, 2.4],
     ['bus', 'TITSA 111', 'Santa Cruz de Tenerife', 60, 8, 28.4670, -16.2510],
@@ -396,6 +417,7 @@ const T: Record<string, AirportTuple> = {
   ZAD: ['Zadar, stare miasto', 44.1150, 15.2250, [['bus', 'Liburnija', 'Zadar, stare miasto', 15, 5]]],
   ZAG: ['Zagrzeb, centrum', 45.8130, 15.9770, [['coach', 'Pleso prijevoz', 'Zagreb, dworzec autobusowy', 30, 8, 45.8040, 15.9940]]],
   ZAZ: ['Saragossa, centrum', 41.6490, -0.8890, [['bus', 'Autobus 501', 'Saragossa, centrum', 30, 1.85]]],
+  ZRH: ['Zurych, dworzec główny', 47.3779, 8.5403, [['train', 'Pociąg SBB', 'Zürich HB', 12, 7]]],
   ZTH: ['Zakintos, miasto', 37.7870, 20.8990, [['taxi', 'Taksówka', null, 10, 15]]],
 };
 

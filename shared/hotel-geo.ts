@@ -20,6 +20,7 @@ export const HOTEL_GEO: Record<string, string> = {
   BBU: 'g294458', // Bukareszt
   BCN: 'g187497', // Barcelona
   BDS: 'g187875', // Brindisi
+  BEG: 'g294472', // Belgrad
   BEM: 'g734464', // Beni Mellal
   BER: 'g187323', // Berlin
   BFS: 'g186470', // Belfast
@@ -57,10 +58,12 @@ export const HOTEL_GEO: Record<string, string> = {
   DBV: 'g295371', // Dubrovnik
   DTM: 'g187372', // Dortmund
   DUB: 'g186605', // Dublin
+  DUS: 'g187373', // Düsseldorf
   EDI: 'g186525', // Edynburg
   EIN: 'g188582', // Eindhoven
   EMA: 'g186356', // East Midlands
   ESU: 'g298349', // As-Sawira
+  EVN: 'g293932', // Erywań
   EXT: 'g186254', // Exeter
   FAO: 'g189116', // Faro
   FCO: 'g187791', // Rzym
@@ -71,6 +74,7 @@ export const HOTEL_GEO: Record<string, string> = {
   FMO: 'g187382', // Münster
   FNC: 'g189167', // Funchal
   FNI: 'g187154', // Nîmes
+  FRA: 'g187337', // Frankfurt
   FSC: 'g196484', // Porto-Vecchio (Figari)
   FUE: 'g187467', // Fuerteventura
   GDN: 'g274725', // Gdańsk
@@ -79,6 +83,7 @@ export const HOTEL_GEO: Record<string, string> = {
   GOT: 'g189894', // Gothenburg
   GRO: 'g187499', // Girona
   GVA: 'g188057', // Geneva
+  GZP: 'g297961', // Alanya
   HAM: 'g187331', // Hamburg
   HEL: 'g189934', // Helsinki
   HER: 'g189417', // Heraklion
@@ -100,6 +105,7 @@ export const HOTEL_GEO: Record<string, string> = {
   LEI: 'g187429', // Almería
   LGW: 'g186338', // Londyn
   LIS: 'g189158', // Lizbona
+  LJU: 'g274873', // Lublana
   LNZ: 'g190428', // Linz
   LPA: 'g187472', // Gran Canaria
   LPL: 'g186337', // Liverpool
@@ -161,9 +167,12 @@ export const HOTEL_GEO: Record<string, string> = {
   STN: 'g186338', // Londyn
   STR: 'g187291', // Stuttgart
   SUF: 'g651981', // Lamezia
+  SVG: 'g190511', // Stavanger
   SVQ: 'g187443', // Sewilla
   SZG: 'g190441', // Salzburg
   SZZ: 'g274736', // Szczecin
+  TAS: 'g293968', // Taszkent
+  TBS: 'g294195', // Tbilisi
   TFS: 'g187479', // Teneryfa
   TGD: 'g304088', // Podgorica
   TIA: 'g294446', // Tirana
@@ -190,5 +199,6 @@ export const HOTEL_GEO: Record<string, string> = {
   ZAD: 'g295374', // Zadar
   ZAG: 'g294454', // Zagrzeb
   ZAZ: 'g187448', // Saragossa
+  ZRH: 'g188113', // Zurych
   ZTH: 'g189462', // Zakintos
 };

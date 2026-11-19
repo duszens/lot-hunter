@@ -10,4 +10,6 @@ export const COUNTRY_CURRENCY: Record<string, string> = {
   // Bliski Wschód i Afryka Północna
   ae: 'AED', eg: 'EGP', il: 'ILS', jo: 'JOD', ma: 'MAD', tn: 'TND', sa: 'SAR', qa: 'QAR', om: 'OMR', bh: 'BHD',
   kw: 'KWD', lb: 'LBP',
+  // dalsze kierunki (bilety z przesiadką)
+  kr: 'KRW', uz: 'UZS', kz: 'KZT', th: 'THB', jp: 'JPY', in: 'INR', us: 'USD', ca: 'CAD', cn: 'CNY',
 };
