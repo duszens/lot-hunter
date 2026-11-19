@@ -77,6 +77,8 @@ export interface CostBreakdown {
   bags: number;
   transfer: number;
   hotel: number | null;
+  /** Dojazd z lotniska do miasta i z powrotem na miejscu (bilety, orientacyjnie). */
+  cityTransfer: number;
   /** Wydatki na miejscu (dni × kwota dzienna × poziom cen w kraju). */
   spending: number;
   /** Suma na osobę. */
@@ -95,7 +97,11 @@ export function tripCost(
   legs: { from: string; to: string }[],
   homeAirports: string[],
   hotelStayTotal: number | null,
-  local: { spendDays: number; priceLevel: number | null; activeDays: number | null } = { spendDays: 0, priceLevel: null, activeDays: null },
+  local: { spendDays: number; priceLevel: number | null; activeDays: number | null; cityTransfer?: number } = {
+    spendDays: 0,
+    priceLevel: null,
+    activeDays: null,
+  },
 ): CostBreakdown {
   const bags = s.bagCost * legs.length;
   // dojazd: na lotnisko wylotu i z lotniska powrotu (lotniska w Polsce, czyli z listy wylotów)
@@ -105,9 +111,10 @@ export function tripCost(
   );
   const hotel = hotelStayTotal == null ? null : Math.round((hotelStayTotal * roomsFor(s.people)) / s.people);
   const spending = Math.round((s.dailySpend ?? 0) * local.spendDays * (local.priceLevel ?? 1));
-  const total = Math.round(flights + bags + transfer + (hotel ?? 0) + spending);
+  const cityTransfer = local.cityTransfer ?? 0;
+  const total = Math.round(flights + bags + transfer + (hotel ?? 0) + cityTransfer + spending);
   const perDay = local.activeDays != null && local.activeDays >= 0.5 ? Math.round(total / local.activeDays) : null;
-  return { flights, bags, transfer, hotel, spending, total, perDay };
+  return { flights, bags, transfer, hotel, cityTransfer, spending, total, perDay };
 }
 
 export const roomsFor = (people: number) => Math.ceil(Math.max(1, people) / 2);

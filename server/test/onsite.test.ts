@@ -59,5 +59,16 @@ test('pełny koszt z wydatkami na miejscu', () => {
     800,
     { spendDays: 4, priceLevel: 1.18, activeDays: 2.5 },
   );
-  assert.deepEqual(c, { flights: 300, bags: 140, transfer: 60, hotel: 400, spending: 944, total: 1844, perDay: 738 });
+  assert.deepEqual(c, { flights: 300, bags: 140, transfer: 60, hotel: 400, cityTransfer: 0, spending: 944, total: 1844, perDay: 738 });
+});
+
+test('pełny koszt z dojazdem z lotniska do miasta', () => {
+  const c = tripCost({ people: 2, bagCost: 0, transfer: {} }, 300, [{ from: 'KTW', to: 'ATH' }], ['KTW'], null, {
+    spendDays: 0,
+    priceLevel: null,
+    activeDays: null,
+    cityTransfer: 85,
+  });
+  assert.equal(c.cityTransfer, 85);
+  assert.equal(c.total, 385);
 });

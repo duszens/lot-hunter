@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Dices, Map as MapIcon, RefreshCw, Table2, X } from 'lucide-react';
+import { Dices, Map as MapIcon, PlaneLanding, RefreshCw, Table2, X } from 'lucide-react';
 import {
   SORT_KEYS,
   STATIC,
@@ -316,6 +316,13 @@ export default function App() {
             ]}
           />
 
+          <a
+            href="?lotniska"
+            className="hidden shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[15px] font-semibold text-ink-2 hover:text-ink md:inline-flex"
+          >
+            <PlaneLanding size={15} aria-hidden="true" />
+            Z lotniska do miasta
+          </a>
           <div className="ml-auto flex items-center gap-3">
             <p className="hidden text-right text-[13px] leading-tight text-muted md:block" aria-live="polite">
               {scanning ? (
@@ -593,7 +600,7 @@ export default function App() {
               <p className="text-lg font-semibold text-ink">Brak okazji przy tych filtrach.</p>
               <p className="mt-1 text-ink-2">
                 {filters.budget
-                  ? `Przy budżecie pokazujemy tylko wyjazdy, dla których znamy cenę noclegu${filters.tripType === 'connect' ? ' — dla kierunków z przesiadką zwykle jej jeszcze nie mamy' : ''}. Spróbuj wyższego budżetu albo wyłącz budżet i sortuj według kosztu całkowitego.`
+                  ? `Przy budżecie pokazujemy tylko wyjazdy, dla których znamy cenę noclegu${filters.tripType === 'connect' ? ' — dla części kierunków z przesiadką ceny hoteli dopiero się pojawią' : ''}. Spróbuj wyższego budżetu albo wyłącz budżet i sortuj według kosztu całkowitego.`
                   : 'Spróbuj innego miesiąca, dłuższego pobytu albo niższego progu rabatu w „Więcej”.'}
               </p>
               <button
@@ -631,6 +638,12 @@ export default function App() {
           )}
 
           <footer className="space-y-3 px-4 py-8 text-[13px] leading-relaxed text-muted sm:px-5">
+            <p>
+              <a href="?lotniska" className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-cyan hover:underline">
+                <PlaneLanding size={15} aria-hidden="true" />
+                Z lotniska do miasta: dojazdy, czas i ceny biletów
+              </a>
+            </p>
             <p>
               <span className="font-semibold text-ink-2">Jak liczymy okazje.</span> Dla każdej trasy wyznaczamy typową cenę
               z kalendarza na najbliższe miesiące i historii zmian. Pokazujemy terminy tańsze od niej co najmniej o

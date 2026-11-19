@@ -66,6 +66,13 @@ db.exec(`
   );
 `);
 
+// kolumna dodana później (bilety z przesiadką) — starsze bazy z cache GitHub Actions jej nie mają
+try {
+  db.exec('ALTER TABLE fares ADD COLUMN stops INTEGER');
+} catch {
+  // kolumna już jest
+}
+
 const nowIso = () => new Date().toISOString();
 
 const upsertAirportStmt = db.prepare(`
@@ -111,8 +118,8 @@ export function replaceRouteFares(provider: string, origin: string, dest: string
   const ts = nowIso();
   const del = db.prepare('DELETE FROM fares WHERE provider = ? AND origin = ? AND dest = ? AND date >= ?');
   const ins = db.prepare(`
-    INSERT OR REPLACE INTO fares (provider, origin, dest, date, dep_time, arr_time, price, prev_price, currency, carrier, flight_no, deeplink, fetched_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT OR REPLACE INTO fares (provider, origin, dest, date, dep_time, arr_time, price, prev_price, currency, carrier, flight_no, deeplink, fetched_at, stops)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const hist = db.prepare('INSERT INTO fare_history (provider, origin, dest, date, price, observed_at) VALUES (?, ?, ?, ?, ?, ?)');
 
@@ -123,7 +130,7 @@ export function replaceRouteFares(provider: string, origin: string, dest: string
       const old = existing.get(f.date);
       const changed = !old || Math.abs(old.price - f.price) >= 0.01;
       const prev = old ? (changed ? old.price : old.prev_price) : null;
-      ins.run(provider, origin, dest, f.date, f.depTime, f.arrTime, f.price, prev, f.currency, f.carrier, f.flightNo, f.deeplink, ts);
+      ins.run(provider, origin, dest, f.date, f.depTime, f.arrTime, f.price, prev, f.currency, f.carrier, f.flightNo, f.deeplink, ts, f.stops ?? null);
       if (changed) hist.run(provider, origin, dest, f.date, f.price, ts);
     }
     db.exec('COMMIT');

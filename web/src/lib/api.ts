@@ -25,7 +25,9 @@ import type { TripSettings } from '../../../shared/trip';
 
 export type { AirportRef, Deal, LocalInfo, Leg, OnSite, RouteCalendar, SortKey, TripType, WeekendCell, WeekendGrid, Weather } from '../../../shared/engine';
 export { SORT_KEYS } from '../../../shared/engine';
-export type { DealHotel, HotelOffer } from '../../../shared/hotels';
+export type { DealHotel, HotelInfo, HotelOffer } from '../../../shared/hotels';
+import type { HotelInfo } from '../../../shared/hotels';
+import { HOTEL_GEO } from '../../../shared/hotel-geo';
 export type { FxInfo, GeoAirport, Meta, ScanState } from '../../../shared/static-data';
 export type { LongWeekend } from '../../../shared/holidays';
 export type { TripSettings } from '../../../shared/trip';
@@ -189,8 +191,15 @@ function loadHubs(data: Dataset) {
     .then((hubs) => {
       const today = todayPL();
       const all = buildCalendars([...[...data.calendars.values()].flatMap((m) => [...m.values()]), ...decodeFares(hubs)], today);
+      const tickets = hubs.tickets ? buildCalendars(decodeFares(hubs, hubs.tickets), today) : undefined;
       // trasy z przesiadką liczymy na pełnych kalendarzach, wynik zostaje w głównym zbiorze danych
-      data.connections = connectionsFor({ ...data, calendars: all, connections: undefined });
+      data.connections = connectionsFor({
+        ...data,
+        calendars: all,
+        tickets,
+        ticketBaselines: hubs.ticketBaselines ? new Map(Object.entries(hubs.ticketBaselines)) : undefined,
+        connections: undefined,
+      });
     })
     .catch((e) => {
       hubsLoaded = null;
@@ -250,6 +259,14 @@ export const fetchRoute = (o: string, d: string, back?: string, backFrom?: strin
     : fetch(`/api/routes/${o}/${d}?${new URLSearchParams({ ...(back ? { back } : {}), ...(backFrom ? { from: backFrom } : {}) })}`).then((r) =>
         json<RouteCalendar>(r),
       );
+
+/** Hotele w mieście lotniska (z położeniem) — do trasy z lotniska do hotelu. */
+export async function fetchCityHotels(code: string): Promise<HotelInfo[]> {
+  if (!STATIC) return [];
+  const { data } = await loadStatic();
+  const geo = HOTEL_GEO[code];
+  return (geo ? data.hotels?.cities[geo]?.hotels : undefined)?.filter((h) => h.lat != null && h.lon != null) ?? [];
+}
 
 export const startScan = () => fetch('/api/scan', { method: 'POST' }).then((r) => json<{ scan: ScanState }>(r));
 export const fetchScan = () => fetch('/api/scan').then((r) => json<{ scan: ScanState }>(r));

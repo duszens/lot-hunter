@@ -39,6 +39,11 @@ const reference = (url: string) => {
     return json([
       { code: 'KTW', name: 'Katowice', city_code: 'KTW', country_code: 'PL', time_zone: 'Europe/Warsaw', coordinates: { lat: 50.47, lon: 19.08 }, iata_type: 'airport', flightable: true },
       { code: 'LTN', name: 'Luton', city_code: 'LON', country_code: 'GB', time_zone: 'Europe/London', coordinates: { lat: 51.87, lon: -0.37 }, iata_type: 'airport', flightable: true },
+      // do testu biletów z przesiadką (dane referencyjne wczytywane raz na moduł)
+      { code: 'LHR', name: 'Heathrow', city_code: 'LON', country_code: 'GB', time_zone: 'Europe/London', coordinates: { lat: 51.47, lon: -0.45 }, iata_type: 'airport', flightable: true },
+      { code: 'LIS', name: 'Lisbon', city_code: 'LIS', country_code: 'PT', time_zone: 'Europe/Lisbon', coordinates: { lat: 38.78, lon: -9.13 }, iata_type: 'airport', flightable: true },
+      { code: 'GDN', name: 'Gdansk', city_code: 'GDN', country_code: 'PL', time_zone: 'Europe/Warsaw', coordinates: { lat: 54.38, lon: 18.47 }, iata_type: 'airport', flightable: true },
+      { code: 'BKK', name: 'Bangkok', city_code: 'BKK', country_code: 'TH', time_zone: 'Asia/Bangkok', coordinates: { lat: 13.69, lon: 100.75 }, iata_type: 'airport', flightable: true },
     ]);
   if (url.includes('/data/en/cities.json'))
     return json([
@@ -132,4 +137,48 @@ test('odrzucony token (401) kończy skan czytelnym błędem', async () => {
   const { ctx } = makeCtx();
   await assert.rejects(travelpayouts.scan(ctx), /token odrzucony/);
   globalThis.fetch = realFetch;
+});
+
+test('bilety z przesiadką: tylko 1 przesiadka, kierunki bez lotu bezpośredniego, godzina przylotu w strefie celu', async () => {
+  const { travelpayoutsConn } = await import('../src/providers/travelpayouts.ts');
+  const conn = (o: string, d: string, date: string, price: number, transfers: number, minutes = 300) => ({
+    ...ticket(o, d, date, price, 'LO'),
+    transfers,
+    duration: minutes,
+    duration_to: minutes,
+  });
+  globalThis.fetch = (async (input: string | URL) => {
+    const url = String(input);
+    const ref = reference(url);
+    if (ref) return ref;
+    const q = new URL(url).searchParams;
+    assert.equal(q.get('direct'), 'false');
+    if (q.get('origin') === 'KTW')
+      return json({
+        success: true,
+        currency: 'pln',
+        data: [
+          conn('KTW', 'LIS', '2026-12-05', 600, 1), // 06:20 +01:00 + 300 min = 10:20 UTC = 10:20 w Lizbonie
+          conn('KTW', 'LIS', '2026-12-05', 500, 2), // dwie przesiadki — pomijamy
+          conn('KTW', 'LHR', '2026-12-05', 300, 1), // Londyn ma lot bezpośredni (LTN) — pomijamy
+          conn('KTW', 'GDN', '2026-12-05', 200, 1), // Polska — pomijamy
+          conn('KTW', 'BKK', '2026-12-05', 1900, 1, 900), // za daleko
+        ],
+      });
+    return json({ success: true, currency: 'pln', data: [conn('LIS', 'KTW', '2026-12-09', 650, 1)] });
+  }) as typeof fetch;
+  try {
+    const { ctx, saved } = makeCtx();
+    ctx.directDests = new Set(['LTN']);
+    await travelpayoutsConn.scan(ctx);
+    const out = saved.find((s) => s.origin === 'KTW')!;
+    assert.deepEqual(saved.map((s) => `${s.origin}-${s.dest}`).sort(), ['KTW-LIS', 'LIS-KTW']);
+    assert.equal(out.fares.length, 1);
+    const f = out.fares[0] as unknown as { price: number; stops: number; arrTime: string };
+    assert.equal(f.price, 600);
+    assert.equal(f.stops, 1);
+    assert.equal(f.arrTime, '2026-12-05T10:20:00');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

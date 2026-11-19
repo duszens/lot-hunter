@@ -1,4 +1,5 @@
-import { CalendarDays, X } from 'lucide-react';
+import { useState } from 'react';
+import { CalendarDays, ChevronDown, X } from 'lucide-react';
 import type { LongWeekend } from '../lib/api';
 
 const day = (s: string) =>
@@ -17,15 +18,21 @@ export function LongWeekends({
   value: string;
   onChange: (id: string) => void;
 }) {
+  const [all, setAll] = useState(false);
   if (!periods.length) return null;
+  // najpierw kilka najbliższych; wybrany okres zawsze widoczny
+  const LIMIT = 6;
+  const sel = periods.findIndex((w) => w.id === value);
+  const shown = all || periods.length <= LIMIT + 1 ? periods : periods.filter((_, i) => i < LIMIT || i === sel);
   return (
     <div>
       <p className="mb-1.5 flex items-center gap-1.5 text-[13px] text-muted">
         <CalendarDays size={13} aria-hidden="true" />
         Długie weekendy: dni wolnego za dni urlopu
       </p>
-      <div className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-5 sm:px-5" role="radiogroup" aria-label="Długie weekendy">
-        {periods.map((w) => {
+      {/* kafelki zawijają się do kolejnych wierszy — każdy mieści się w całości w panelu */}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,9.5rem),1fr))] gap-2" role="radiogroup" aria-label="Długie weekendy">
+        {shown.map((w) => {
           const on = value === w.id;
           return (
             <button
@@ -34,21 +41,33 @@ export function LongWeekends({
               role="radio"
               aria-checked={on}
               onClick={() => onChange(on ? '' : w.id)}
-              className={`flex shrink-0 flex-col items-start rounded-lg border px-2.5 py-1.5 text-left transition-colors ${
+              className={`flex min-w-0 flex-col items-start rounded-lg border px-2.5 py-1.5 text-left transition-colors ${
                 on ? 'border-cyan bg-cyan/10' : 'border-line bg-panel-2 hover:border-line-2'
               }`}
             >
-              <span className="flex items-center gap-1.5 text-[14px] font-semibold text-ink">
+              <span className="flex w-full items-center justify-between gap-1.5 text-[14px] font-semibold text-ink">
                 {w.name}
-                {on && <X size={13} className="text-cyan" aria-label="wyłącz" />}
+                {on && <X size={13} className="shrink-0 text-cyan" aria-label="wyłącz" />}
               </span>
-              <span className="text-[12px] text-ink-2">
-                {range(w)} · <span className="font-semibold text-ink">{w.days} dni</span> {leaveLabel(w.leave)}
+              <span className="text-[12px] leading-snug text-ink-2">{range(w)}</span>
+              <span className="text-[12px] leading-snug text-ink-2">
+                <span className="font-semibold text-ink">{w.days} dni</span> · {leaveLabel(w.leave)}
               </span>
             </button>
           );
         })}
       </div>
+      {periods.length > LIMIT + 1 && (
+        <button
+          type="button"
+          onClick={() => setAll(!all)}
+          aria-expanded={all}
+          className="mt-1.5 inline-flex items-center gap-1 text-[13px] font-semibold text-ink-2 hover:text-cyan"
+        >
+          {all ? 'Pokaż mniej' : `Pokaż wszystkie (${periods.length})`}
+          <ChevronDown size={14} className={all ? 'rotate-180' : ''} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

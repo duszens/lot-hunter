@@ -19,6 +19,7 @@ import { onSiteTime, type OnSite } from './onsite.ts';
 import { tripCost, type CostBreakdown, type TripSettings } from './trip.ts';
 import type { FxInfo } from './static-data.ts';
 import { buildConnections, type Via } from './connections.ts';
+import { AIRPORT_FIX, cheapestTransit, transferOptions } from './airport-transfers.ts';
 
 export type { OnSite } from './onsite.ts';
 
@@ -53,7 +54,12 @@ export interface Fare {
   firstSeen?: string | null;
   /** Przesiadka na osobnych biletach: dwa odcinki (provider = 'diy'). */
   via?: Via;
+  /** Bilet z przesiadką u przewoźnika (provider = TICKET_PROVIDER): liczba przesiadek. */
+  stops?: number;
 }
+
+/** Dostawca biletów z przesiadką (jedna rezerwacja) — trzymane osobno od lotów bezpośrednich. */
+export const TICKET_PROVIDER = 'tp-conn';
 
 /** Klucz "O-D" → data → najtańszy lot (spośród dostawców). */
 export type Calendars = Map<string, Map<string, Fare>>;
@@ -69,6 +75,9 @@ export interface Dataset {
   fx?: Record<string, FxInfo>;
   /** Nasze lotniska wylotu (do składania przesiadek). */
   homeAirports?: string[];
+  /** Bilety z przesiadką (jedna rezerwacja) z/do naszych lotnisk i ich typowe ceny. */
+  tickets?: Calendars;
+  ticketBaselines?: Map<string, number>;
   /** Trasy z przesiadką (liczone przy pierwszym użyciu z kalendarzy z odcinkami z lotnisk przesiadkowych). */
   connections?: { calendars: Calendars; baselines: Map<string, number> };
 }
@@ -128,6 +137,8 @@ export interface Leg {
   firstSeen: string | null;
   /** Przesiadka: lotnisko, czas na przesiadkę i oba odcinki. */
   via?: { hub: AirportRef; layoverMin: number; legs: [Leg, Leg] } | null;
+  /** Bilet z przesiadką u przewoźnika: liczba przesiadek (lotnisko przesiadki nieznane). */
+  stops?: number;
 }
 
 export interface Weather {
@@ -186,6 +197,20 @@ export interface Deal {
   /** Realny czas na miejscu (wyjazdy z powrotem, gdy znamy godziny lotów). */
   onSite: OnSite | null;
   local: LocalInfo | null;
+  /** Najtańszy dojazd z lotniska przylotu do miasta (komunikacja; bez niej taksówka). */
+  cityTransfer: CityTransfer | null;
+}
+
+export interface CityTransfer {
+  airport: string;
+  mode: string;
+  name: string;
+  to: string;
+  minutes: number;
+  /** Cena w walucie lokalnej i w złotych (null = nie znamy). */
+  price: number | null;
+  currency: string;
+  pln: number | null;
 }
 
 export interface RouteCalendar {
@@ -253,6 +278,7 @@ const toLeg = (f: Fare): Leg => ({
   link: f.link,
   minSeen: f.minSeen ?? null,
   firstSeen: f.firstSeen ?? null,
+  ...(f.stops ? { stops: f.stops } : {}),
 });
 
 /** Normy pogodowe dla kierunku w miesiącu środka pobytu, temperatura morza i długość dnia. */
@@ -352,6 +378,24 @@ export function connectionsFor(data: Dataset) {
       const v = sums.length >= MIN_SAMPLES ? median(sums) : fallback.get(key);
       if (v) baselines.set(key, v);
     }
+    // bilety z przesiadką (jedna rezerwacja): dokładamy dzień po dniu, wygrywa tańsza opcja;
+    // typowa cena trasy = niższa z typowych (przesiadka „zrób to sam” albo bilet), by nie zawyżać rabatu
+    if (data.tickets?.size) {
+      for (const [key, days] of data.tickets) {
+        // bilety mają rzadsze ceny (cache Aviasales) — typowa cena już z 4 terminów
+        const prices = [...days.values()].map((f) => f.price);
+        const own = prices.length >= 4 ? median(prices) : undefined;
+        const m = calendars.get(key) ?? new Map<string, Fare>();
+        calendars.set(key, m);
+        for (const f of days.values()) {
+          const cur = m.get(f.date);
+          if (!cur || f.price < cur.price) m.set(f.date, f);
+        }
+        const tb = data.ticketBaselines?.get(key) ?? own;
+        const cur = baselines.get(key);
+        if (tb != null || cur != null) baselines.set(key, Math.min(tb ?? Infinity, cur ?? Infinity));
+      }
+    }
     data.connections = { calendars, baselines };
   }
   return data.connections;
@@ -395,9 +439,24 @@ export function findDeals(data: Dataset, q: DealQuery, today: string): { deals: 
       x.weather.sunset = sunDay(dAp.lat, dAp.lon, mid, dAp.tz).sunset;
     }
     x.local = localFor(x.destination.countryCode, data.fx);
+    const cityT = (code: string) => {
+      const ap = airports.get(code);
+      if (!ap) return null;
+      const o = cheapestTransit(transferOptions(code, { ...ap, lat: AIRPORT_FIX[code]?.[0] ?? ap.lat, lon: AIRPORT_FIX[code]?.[1] ?? ap.lon }, data.fx));
+      return o
+        ? { airport: code, mode: o.mode, name: o.name, to: o.to, minutes: o.minutes, price: o.price, currency: o.currency, pln: o.pln == null ? null : Math.round(o.pln) }
+        : null;
+    };
+    x.cityTransfer = cityT(x.destination.code);
     if (q.trip) {
       const legs = [x.outbound, ...(x.inbound ? [x.inbound] : [])];
+      // bilety z lotniska do miasta i z powrotem (objazdówka: z drugiego lotniska); taksówka dzielona na osoby w aucie
+      const perPerson = (t: CityTransfer | null) =>
+        t?.pln == null ? 0 : t.mode === 'taxi' ? t.pln / Math.min(4, Math.max(1, people)) : t.pln;
+      const back = x.inbound ? (x.returnFrom ? cityT(x.returnFrom.code) : x.cityTransfer) : null;
+      const cityTransfer = Math.round(perPerson(x.cityTransfer) + perPerson(back));
       x.cost = tripCost(q.trip, x.price, legs, q.origins, x.hotel?.stayTotal ?? null, {
+        cityTransfer,
         // dni wydatków: dni kalendarzowe poza domem (w jedną stronę — bez wydatków)
         spendDays: x.nights != null ? x.nights + 1 : 0,
         priceLevel: x.local?.priceLevel ?? null,
@@ -609,6 +668,7 @@ function buildDeal(
     cost: null,
     onSite: null,
     local: null,
+    cityTransfer: null,
   };
 }
 

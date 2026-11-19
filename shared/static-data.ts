@@ -22,6 +22,8 @@ export interface GeoAirport {
   from?: string[];
   /** Kierunek z przesiadką: lotniska przesiadkowe. */
   via?: string[];
+  /** Kierunek z biletem z przesiadką (jedna rezerwacja u przewoźnika). */
+  ticket?: boolean;
 }
 
 export interface ScanState {
@@ -69,7 +71,8 @@ export interface FxInfo {
 type AirportTuple = [string, string, string, string, number | null, number | null, (string | null)?];
 /**
  * [data, cena, poprzednia cena, wylot, przylot, indeks dostawcy, przewoźnik, link (null = domyślny),
- *  najniższa widziana cena (null = równa obecnej lub brak), ile dni temu pierwsza obserwacja]
+ *  najniższa widziana cena (null = równa obecnej lub brak), ile dni temu pierwsza obserwacja,
+ *  liczba przesiadek (bilety z przesiadką)]
  */
 type FareTuple = [
   string,
@@ -80,6 +83,7 @@ type FareTuple = [
   number,
   string | null,
   string | null,
+  (number | null)?,
   (number | null)?,
   (number | null)?,
 ];
@@ -104,37 +108,52 @@ export interface HubsFile {
   generatedAt: string;
   providers: string[];
   routes: Record<string, FareTuple[]>;
+  /** Bilety z przesiadką (jedna rezerwacja) z/do naszych lotnisk. */
+  tickets?: Record<string, FareTuple[]>;
+  /** Typowe ceny biletów z przesiadką (z historii). */
+  ticketBaselines?: Record<string, number>;
 }
 
 /** Trasa należy do pliku głównego, gdy jeden z końców jest naszym lotniskiem; pozostałe to odcinki przesiadek. */
 export const isHomeRoute = (key: string, origins: string[]) => key.split('-').some((c) => origins.includes(c));
 
-export function encodeStatic(data: Dataset, meta: Meta, keep: (key: string) => boolean = () => true): StaticFile {
+/** Kalendarze → krotki (wspólna lista dostawców `providers` jest uzupełniana). */
+export function encodeRoutes(calendars: Dataset['calendars'], providers: string[], keep: (key: string) => boolean = () => true) {
   const genDay = new Date().toISOString().slice(0, 10);
-  const providers: string[] = [];
   const providerIdx = (p: string) => {
     const i = providers.indexOf(p);
     return i >= 0 ? i : providers.push(p) - 1;
   };
-  const routes: StaticFile['routes'] = {};
-  for (const [key, days] of data.calendars) {
+  const routes: Record<string, FareTuple[]> = {};
+  for (const [key, days] of calendars) {
     if (!keep(key)) continue;
     const [o, d] = key.split('-');
     routes[key] = [...days.values()]
       .sort((a, b) => a.date.localeCompare(b.date))
-      .map((f) => [
-        f.date,
-        f.price,
-        f.prevPrice,
-        f.depTime,
-        f.arrTime,
-        providerIdx(f.provider),
-        f.carrier,
-        f.link === defaultLink(f.provider, o, d, f.date) ? null : f.link,
-        f.minSeen != null && f.minSeen < f.price ? f.minSeen : null,
-        f.firstSeen ? diffDays(f.firstSeen, genDay) : null,
-      ]);
+      .map((f) => {
+        const t: FareTuple = [
+          f.date,
+          f.price,
+          f.prevPrice,
+          f.depTime,
+          f.arrTime,
+          providerIdx(f.provider),
+          f.carrier,
+          f.link === defaultLink(f.provider, o, d, f.date) ? null : f.link,
+          f.minSeen != null && f.minSeen < f.price ? f.minSeen : null,
+          f.firstSeen ? diffDays(f.firstSeen, genDay) : null,
+        ];
+        // liczba przesiadek tylko przy biletach z przesiadką (krótszy plik)
+        if (f.stops) t[10] = f.stops;
+        return t;
+      });
   }
+  return routes;
+}
+
+export function encodeStatic(data: Dataset, meta: Meta, keep: (key: string) => boolean = () => true): StaticFile {
+  const providers: string[] = [];
+  const routes = encodeRoutes(data.calendars, providers, keep);
   const airports: StaticFile['airports'] = {};
   for (const a of data.airports.values()) airports[a.code] = [a.name, a.city, a.country, a.countryCode, a.lat, a.lon, a.tz ?? null];
   return {
@@ -167,12 +186,15 @@ export function decodeStatic(file: StaticFile, today: string): Dataset {
 }
 
 /** Loty z pliku (główny albo z odcinkami przesiadek). */
-export function decodeFares(file: Pick<StaticFile, 'generatedAt' | 'providers' | 'routes'>): Fare[] {
+export function decodeFares(
+  file: Pick<StaticFile, 'generatedAt' | 'providers' | 'routes'>,
+  routes: Record<string, FareTuple[]> = file.routes,
+): Fare[] {
   const fares: Fare[] = [];
-  for (const [key, rows] of Object.entries(file.routes)) {
+  for (const [key, rows] of Object.entries(routes)) {
     const [origin, dest] = key.split('-');
     const genDay = file.generatedAt.slice(0, 10);
-    for (const [date, price, prevPrice, depTime, arrTime, p, carrier, link, minSeen, ago] of rows) {
+    for (const [date, price, prevPrice, depTime, arrTime, p, carrier, link, minSeen, ago, stops] of rows) {
       const provider = file.providers[p];
       fares.push({
         provider,
@@ -187,6 +209,7 @@ export function decodeFares(file: Pick<StaticFile, 'generatedAt' | 'providers' |
         link: link ?? defaultLink(provider, origin, dest, date),
         minSeen: minSeen ?? price,
         firstSeen: ago == null ? null : addDays(genDay, -ago),
+        ...(stops ? { stops } : {}),
       });
     }
   }

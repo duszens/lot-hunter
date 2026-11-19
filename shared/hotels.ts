@@ -14,6 +14,9 @@ export interface HotelInfo {
   type: string;
   rating: number | null;
   reviews: number | null;
+  /** Położenie hotelu (do trasy z lotniska). */
+  lat?: number | null;
+  lon?: number | null;
 }
 
 /** [indeks hotelu, cena za noc w PLN, najtańszy serwis]; cena null = brak wolnych pokoi */
@@ -50,6 +53,8 @@ export interface HotelOffer {
   total: number;
   provider: string;
   url: string;
+  lat: number | null;
+  lon: number | null;
 }
 
 export interface DealHotel {
@@ -146,6 +151,8 @@ export function hotelsForStay(
           total: Math.round(nightly * stay.nights),
           provider: provider ?? '',
           url: hotelLink(h.name, city, stay.checkIn, stay.checkOut),
+          lat: h.lat ?? null,
+          lon: h.lon ?? null,
         };
       })
       .filter((o): o is HotelOffer => o !== null)

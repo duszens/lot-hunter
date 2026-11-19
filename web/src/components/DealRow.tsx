@@ -7,6 +7,7 @@ import {
   CloudRain,
   Coins,
   Dices,
+  PlaneLanding,
   Share2,
   Star,
   Sun,
@@ -19,6 +20,19 @@ import { shareSlug } from '../../../shared/share';
 import { dayShort, flagEmoji, money, nightsLabel, pct, tierLabel, time } from '../lib/format';
 import { diffDays } from '../../../shared/dates';
 import { PriceChart } from './PriceChart';
+
+/** Link do podstrony „Z lotniska do miasta” (opcjonalnie z trasą do hotelu). */
+export const airportLink = (code: string, hotel?: { name: string; lat: number | null; lon: number | null }) => {
+  const p = new URLSearchParams({ lotnisko: code });
+  if (hotel?.lat != null && hotel.lon != null) {
+    p.set('hotel', `${hotel.lat},${hotel.lon}`);
+    p.set('hn', hotel.name);
+  }
+  return `?${p}`;
+};
+
+const localPrice = (v: number, cur: string) =>
+  `${v.toLocaleString('pl-PL', { maximumFractionDigits: v < 10 && v % 1 ? 2 : 0 })} ${cur === 'PLN' ? 'zł' : cur}`;
 
 export const dealDomId = (id: string) => `deal-${id.replace(/[^a-z0-9]/gi, '-')}`;
 
@@ -132,7 +146,7 @@ function LegLine({ leg, label }: { leg: Leg; label: string }) {
       </div>
     );
   }
-  return (
+  const line = (
     <div className="grid grid-cols-[4.2rem_minmax(0,1fr)_auto] items-baseline gap-2 text-[15px]">
       <span className="text-muted">{label}</span>
       <span className="min-w-0">
@@ -144,6 +158,16 @@ function LegLine({ leg, label }: { leg: Leg; label: string }) {
         </span>
       </span>
       <span className="text-muted tabular-nums">{money(leg.price)}</span>
+    </div>
+  );
+  if (!leg.stops) return line;
+  return (
+    <div className="space-y-0.5">
+      {line}
+      <p className="pl-[4.7rem] text-[13px] text-muted">
+        {leg.stops === 1 ? '1 przesiadka' : `${leg.stops} przesiadki`}, jeden bilet{leg.carrier ? ` (${leg.carrier})` : ''} — przewoźnik
+        odpowiada za przesiadkę
+      </p>
     </div>
   );
 }
@@ -237,6 +261,11 @@ function HotelSection({ deal: d, hotel: h }: { deal: Deal; hotel: DealHotel | nu
                   )}
                   {typeLabel[o.type] && <span>{typeLabel[o.type]}</span>}
                   <span>najtaniej: {o.provider.replace(/\.com$/, '')}</span>
+                  {o.lat != null && (
+                    <a href={airportLink(d.destination.code, o)} className="font-semibold text-cyan hover:underline">
+                      dojazd z lotniska
+                    </a>
+                  )}
                 </span>
               </span>
               <span className="text-right">
@@ -270,7 +299,14 @@ function HotelSection({ deal: d, hotel: h }: { deal: Deal; hotel: DealHotel | nu
   );
 }
 
-const extrasFor = (d: Deal) => (d.cost ? d.cost.bags + d.cost.transfer : 0);
+const extrasFor = (d: Deal) => (d.cost ? d.cost.bags + d.cost.transfer + d.cost.cityTransfer : 0);
+/** „z hotelem, bagażem i dojazdami” — tylko to, co faktycznie jest w koszcie. */
+const withLabel = (d: Deal, hotel: boolean) => {
+  const parts = [hotel && 'hotelem', d.cost?.bags && 'bagażem', (d.cost?.transfer || d.cost?.cityTransfer) && 'dojazdami'].filter(
+    (x): x is string => Boolean(x),
+  );
+  return `z ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} i ${parts[parts.length - 1]}` : parts[0]}`;
+};
 
 /** Kupić czy czekać, dni wolne i urlop, pogoda, pełny koszt. */
 function DealFacts({ deal: d }: { deal: Deal }) {
@@ -375,6 +411,34 @@ function DealFacts({ deal: d }: { deal: Deal }) {
             </span>
           </p>
         )}
+        {d.cityTransfer && (
+          <p className="flex items-start gap-2 text-ink-2">
+            <PlaneLanding size={15} className="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+            <span>
+              Z lotniska: {d.cityTransfer.name} do {d.cityTransfer.to}, {d.cityTransfer.minutes} min
+              {d.cityTransfer.price != null && (
+                <>
+                  ,{' '}
+                  <span className="font-semibold text-ink">
+                    {d.cityTransfer.price === 0
+                      ? 'za darmo'
+                      : `${d.cityTransfer.mode === 'taxi' ? 'ok. ' : ''}${localPrice(d.cityTransfer.price, d.cityTransfer.currency)}`}
+                  </span>
+                  {d.cityTransfer.pln != null && d.cityTransfer.currency !== 'PLN' && d.cityTransfer.price > 0 && (
+                    <span className="text-muted"> (≈ {money(d.cityTransfer.pln)})</span>
+                  )}
+                </>
+              )}
+              .{' '}
+              <a
+                href={airportLink(d.cityTransfer.airport, d.hotel?.exact ? d.hotel.offers[0] : undefined)}
+                className="font-semibold text-cyan hover:underline"
+              >
+                {d.hotel?.exact ? 'Trasa do hotelu i inne dojazdy' : 'Mapa i inne dojazdy'}
+              </a>
+            </span>
+          </p>
+        )}
       </div>
 
       {c && (
@@ -395,6 +459,12 @@ function DealFacts({ deal: d }: { deal: Deal }) {
               <>
                 <dt>Dojazd na lotnisko i z lotniska (ok.)</dt>
                 <dd className="text-right tabular-nums">{money(c.transfer)}</dd>
+              </>
+            )}
+            {c.cityTransfer > 0 && (
+              <>
+                <dt>Z lotniska do miasta i z powrotem (ok.)</dt>
+                <dd className="text-right tabular-nums">{money(c.cityTransfer)}</dd>
               </>
             )}
             {c.hotel != null && (
@@ -555,7 +625,7 @@ export function DealRow({
             <span className="mt-0.5 flex items-center gap-1.5 text-[13px] text-ink-2">
               <BedDouble size={13} className="shrink-0 text-muted" aria-hidden="true" />
               <span className="truncate">
-                {extrasFor(d) ? 'z hotelem, bagażem i dojazdem' : 'z hotelem'} {d.hotel.exact ? '' : 'ok. '}
+                {withLabel(d, true)} {d.hotel.exact ? '' : 'ok. '}
                 <span className="font-semibold tabular-nums text-ink">{money(d.cost?.total ?? d.hotel.perPerson)}</span> na osobę
                 {d.hotel.discount != null && d.hotel.discount >= 0.05 && (
                   <span className="ml-1.5 font-semibold text-green tabular-nums">−{pct(d.hotel.discount)}</span>
@@ -567,7 +637,7 @@ export function DealRow({
             <span className="mt-0.5 flex items-center gap-1.5 text-[13px] text-ink-2">
               <Wallet size={13} className="shrink-0 text-muted" aria-hidden="true" />
               <span className="truncate">
-                z bagażem i dojazdem <span className="font-semibold tabular-nums text-ink">{money(d.cost.total)}</span> na osobę
+                {withLabel(d, false)} <span className="font-semibold tabular-nums text-ink">{money(d.cost.total)}</span> na osobę
               </span>
             </span>
           )}
@@ -656,7 +726,7 @@ export function DealRow({
 
           {d.tripType === 'connect' && (
             <div className="flex flex-wrap items-center gap-2">
-              {[...(d.outbound.via?.legs ?? []), ...(d.inbound?.via?.legs ?? [])].map(
+              {[...(d.outbound.via?.legs ?? [d.outbound]), ...(d.inbound ? (d.inbound.via?.legs ?? [d.inbound]) : [])].map(
                 (l, i) =>
                   l.link && (
                     <a

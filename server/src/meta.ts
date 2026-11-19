@@ -7,7 +7,7 @@ import type { Meta } from '../../shared/static-data.ts';
 export function buildMeta(): Meta {
   const airports = getAirports();
   const destRows = db
-    .prepare(`SELECT DISTINCT origin, dest AS code FROM fares WHERE origin IN (${config.origins.map(() => '?').join(',')})`)
+    .prepare(`SELECT DISTINCT origin, dest AS code FROM fares WHERE provider != 'tp-conn' AND origin IN (${config.origins.map(() => '?').join(',')})`)
     .all(...config.origins) as { origin: string; code: string }[];
   // z których lotnisk wylotu jest lot do kierunku (mapa pokazuje tylko kierunki z wybranych lotnisk)
   const from = new Map<string, string[]>();
@@ -35,10 +35,20 @@ export function buildMeta(): Meta {
     : [];
   const via = new Map<string, string[]>();
   for (const r of viaRows) if (!direct.has(r.code) && !config.origins.includes(r.code)) via.set(r.code, [...(via.get(r.code) ?? []), r.hub]);
+  // bilety z przesiadką (jedna rezerwacja, np. LOT przez Warszawę) — kierunek bez lotniska przesiadkowego „zrób to sam”
+  const ticketRows = db
+    .prepare(`SELECT DISTINCT dest AS code FROM fares WHERE provider = 'tp-conn' AND origin IN (${config.origins.map(() => '?').join(',')})`)
+    .all(...config.origins) as { code: string }[];
+  const ticket = new Set<string>();
+  for (const r of ticketRows) {
+    if (direct.has(r.code) || config.origins.includes(r.code)) continue;
+    ticket.add(r.code);
+    if (!via.has(r.code)) via.set(r.code, []);
+  }
   const viaDestinations = [...via.keys()]
     .map((code) => airports.get(code))
     .filter((a) => a != null)
-    .map((a) => ({ ...geo(a!), via: via.get(a!.code)!.sort() }))
+    .map((a) => ({ ...geo(a!), via: via.get(a!.code)!.sort(), ...(ticket.has(a!.code) ? { ticket: true } : {}) }))
     .sort((a, b) => a.city.localeCompare(b.city, 'pl'));
   const countries = [...new Map([...destinations, ...viaDestinations].map((d) => [d.countryCode, d.country])).entries()]
     .map(([code, name]) => ({ code, name }))

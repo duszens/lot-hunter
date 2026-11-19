@@ -20,6 +20,7 @@ interface TpTicket {
   departure_at: string; // 2026-12-01T06:20:00+01:00
   transfers: number;
   duration_to?: number;
+  duration?: number;
   link: string;
 }
 
@@ -123,13 +124,17 @@ function months(from: string, to: string): string[] {
 const PAGE_SIZE = 1000;
 
 /** Jedno zapytanie (z paginacją do 3 stron) do prices_for_dates. */
-async function fetchTickets(params: Record<string, string>, token = config.travelpayoutsToken): Promise<TpTicket[]> {
+async function fetchTickets(
+  params: Record<string, string>,
+  token = config.travelpayoutsToken,
+  direct = true,
+): Promise<TpTicket[]> {
   const out: TpTicket[] = [];
   for (let page = 1; page <= 3; page++) {
     const qs = new URLSearchParams({
       ...params,
       one_way: 'true',
-      direct: 'true',
+      direct: String(direct),
       sorting: 'price',
       unique: 'false',
       limit: String(PAGE_SIZE),
@@ -258,5 +263,131 @@ export const travelpayouts: FlightProvider = {
     const carriers = new Set([...byRoute.values()].flatMap((m) => [...m.values()].map((f) => f.carrier)));
     ctx.log(`travelpayouts: zapisano ${saved} kierunków, przewoźnicy: ${[...carriers].join(', ') || 'brak'}`);
     if (errors) ctx.log(`travelpayouts: ${errors} zapytań nieudanych (pierwszy błąd: ${firstError})`);
+  },
+};
+
+/** Bilety z przesiadką: najwyżej tyle godzin podróży w jedną stronę i tyle km od lotniska wylotu. */
+const CONN_MAX_HOURS = 14;
+const CONN_MAX_KM = 4500;
+
+const kmBetween = (a: Airport | null, b: Airport | null) => {
+  if (a?.lat == null || a.lon == null || b?.lat == null || b.lon == null) return null;
+  const r = Math.PI / 180;
+  const h =
+    Math.sin(((b.lat - a.lat) * r) / 2) ** 2 +
+    Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lon - a.lon) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+};
+
+/**
+ * Bilety z jedną przesiadką u jednego przewoźnika lub w ramach jednej rezerwacji (np. LOT przez Warszawę,
+ * Lufthansa przez Monachium) — do kierunków bez lotu bezpośredniego z naszych lotnisk. Jeden bilet: przewoźnik
+ * odpowiada za przesiadkę, bagaż nadawany jest do celu. Na stronie razem z przesiadkami „zrób to sam”.
+ */
+export const travelpayoutsConn: FlightProvider = {
+  id: 'tp-conn',
+  label: 'Aviasales (bilety z przesiadką)',
+  enabled: () => Boolean(config.travelpayoutsToken),
+
+  async scan(ctx) {
+    await loadReference();
+    const monthList = months(ctx.dateFrom, ctx.dateTo);
+    const home = new Set(ctx.homeAirports);
+    const homeCountries = new Set(ctx.homeAirports.map((c) => airportIndex?.get(c)?.country_code).filter(Boolean));
+    const directCities = new Set([...ctx.directDests].map((c) => airportIndex?.get(c)?.city_code).filter(Boolean));
+    const byRoute = new Map<string, Map<string, DailyFare>>();
+    let errors = 0;
+    let firstError: string | null = null;
+    let skipped = 0;
+
+    const collect = (t: TpTicket) => {
+      if (!t.origin_airport || !t.destination_airport || !t.departure_at || !(t.price > 0)) return;
+      if (t.transfers !== 1) return;
+      const date = t.departure_at.slice(0, 10);
+      if (date < ctx.dateFrom || date > ctx.dateTo) return;
+      const [o, d] = [t.origin_airport, t.destination_airport];
+      const far = home.has(o) ? d : o;
+      if (!home.has(o) && !home.has(d)) return;
+      const ap = airportIndex?.get(far);
+      // tylko kierunki bez lotu bezpośredniego (także do innego lotniska w tym samym mieście), poza Polską
+      if (!ap || ctx.directDests.has(far) || directCities.has(ap.city_code) || homeCountries.has(ap.country_code)) return;
+      const km = kmBetween(toAirport(o), toAirport(d));
+      const minutes = t.duration_to ?? t.duration ?? null;
+      if (km == null || km > CONN_MAX_KM || (minutes != null && minutes > CONN_MAX_HOURS * 60)) {
+        skipped++;
+        return;
+      }
+      const key = `${o}-${d}`;
+      const route = byRoute.get(key) ?? new Map<string, DailyFare>();
+      byRoute.set(key, route);
+      const cur = route.get(date);
+      if (cur && cur.price <= t.price) return;
+      const dep = t.departure_at.slice(0, 19);
+      // godzina przylotu (czas lokalny celu) z czasu podróży i stref czasowych
+      let arr: string | null = null;
+      const dAp = airportIndex?.get(d);
+      if (minutes != null && dAp?.time_zone) {
+        const arrUtc = new Date(Date.parse(t.departure_at) + minutes * 60e3);
+        const parts = new Intl.DateTimeFormat('sv-SE', {
+          timeZone: dAp.time_zone,
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hourCycle: 'h23',
+        }).format(arrUtc);
+        arr = parts.replace(' ', 'T');
+      }
+      route.set(date, {
+        date,
+        depTime: dep,
+        arrTime: arr,
+        price: t.price,
+        currency: config.currency,
+        carrier: airlineName(t.airline),
+        flightNo: `${t.airline}${t.flight_number}`,
+        deeplink: t.link ? `https://www.aviasales.com${t.link}` : null,
+        stops: t.transfers,
+      });
+    };
+
+    const query = (params: Record<string, string>) =>
+      ctx
+        .run(() => fetchTickets(params, config.travelpayoutsToken, false))
+        .then((tickets) => tickets.forEach(collect))
+        .catch((e) => {
+          errors++;
+          firstError ??= describe(e);
+        })
+        .finally(() => ctx.progress(0, 1));
+
+    const origins = ctx.homeAirports;
+    ctx.progress(origins.length * monthList.length * 2, 0);
+    await Promise.all(
+      origins.flatMap((h) =>
+        monthList.flatMap((month) => [query({ origin: h, departure_at: month }), query({ destination: h, departure_at: month })]),
+      ),
+    );
+    if (byRoute.size === 0 && errors > 0) throw new Error(`Travelpayouts (przesiadki): ${firstError}`);
+
+    let saved = 0;
+    for (const [key, dates] of byRoute) {
+      const [o, d] = key.split('-');
+      for (const code of [o, d]) {
+        const ap = toAirport(code);
+        if (ap) ctx.saveAirport(ap);
+      }
+      ctx.save({ origin: o, dest: d, fares: [...dates.values()] });
+      saved++;
+    }
+    const dests = new Set([...byRoute.keys()].map((k) => k.split('-').find((c) => !home.has(c))));
+    const carriers = new Set([...byRoute.values()].flatMap((m) => [...m.values()].map((f) => f.carrier)));
+    ctx.log(
+      `tp-conn: ${saved} tras do ${dests.size} kierunków, przewoźnicy: ${[...carriers].join(', ') || 'brak'}` +
+        (skipped ? `; pominięte (za daleko lub za długo): ${skipped}` : ''),
+    );
+    if (errors) ctx.log(`tp-conn: ${errors} zapytań nieudanych (pierwszy błąd: ${firstError})`);
   },
 };

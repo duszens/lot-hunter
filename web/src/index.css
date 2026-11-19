@@ -142,3 +142,53 @@ option {
   scrollbar-width: thin;
   scrollbar-color: var(--line-2) transparent;
 }
+
+/* Mapa ulic (podstrona „Z lotniska do miasta”, MapLibre) w kolorach kokpitu */
+.lh-map {
+  background: var(--sea);
+}
+.lh-map .maplibregl-ctrl-group {
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  box-shadow: none;
+}
+.lh-map .maplibregl-ctrl-group button + button {
+  border-top-color: var(--line-2);
+}
+.lh-map .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: invert(0.9);
+}
+.lh-map .maplibregl-ctrl.maplibregl-ctrl-attrib,
+.lh-map .maplibregl-ctrl-attrib.maplibregl-compact {
+  background: rgb(14 21 28 / 0.85);
+  color: var(--muted);
+}
+.lh-map .maplibregl-ctrl-attrib a {
+  color: var(--ink-2);
+}
+.lh-map .maplibregl-ctrl-attrib-button {
+  filter: invert(0.85);
+  background-color: transparent;
+}
+.lh-tip .maplibregl-popup-content,
+.lh-label {
+  background: var(--panel-2);
+  color: var(--ink);
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  box-shadow: none;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+.lh-tip .maplibregl-popup-tip {
+  display: none;
+}
+.lh-label-hotel {
+  border-color: var(--magenta);
+}
+.lh-label-airport {
+  border-color: var(--cyan-dim);
+}

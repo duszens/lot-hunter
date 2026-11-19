@@ -452,6 +452,49 @@ ostrzeżenie o osobnych biletach i cztery przyciski rezerwacji.
 Ograniczenie: znamy tylko najtańszy lot dnia na każdym odcinku, więc przesiadki bywają długie — inny lot tego
 samego dnia (droższy) mógłby dać krótszą.
 
+### Bilety z przesiadką u przewoźnika (Travelpayouts, dostawca `tp-conn`)
+
+Uzupełnienie przesiadek „zrób to sam”: jeden bilet z jedną przesiadką (np. LOT przez Warszawę, Lufthansa przez
+Monachium) — przewoźnik odpowiada za przesiadkę, bagaż nadawany jest do celu. Dostawca `travelpayoutsConn`
+(`server/src/providers/travelpayouts.ts`) pyta `prices_for_dates` z `direct=false` o wyloty z naszych lotnisk
+i powroty do nich, miesiąc po miesiącu (ok. 70 zapytań, kilka sekund, w każdym skanie). Zostają tylko bilety
+z dokładnie jedną przesiadką, do kierunków bez lotu bezpośredniego (także do innego lotniska w tym samym mieście),
+poza Polską, do 4500 km i do 14 h podróży. Liczba przesiadek jest w kolumnie `fares.stops`.
+
+Te ceny są trzymane **osobno** od lotów bezpośrednich (`Dataset.tickets`, w pliku statycznym w `data/hubs.json`
+→ `tickets`), żeby nie „podmieniły” lotu bezpośredniego na tej samej trasie. W `connectionsFor` (silnik) dokładane
+są dzień po dniu do tras „zrób to sam” — wygrywa tańsza opcja; typowa cena trasy to niższa z typowych (bilet
+z historii Travelpayouts albo mediana z min. 4 terminów; przesiadka „zrób to sam”). Kierunki tylko z biletami
+mają w `meta.viaDestinations` puste `via` i `ticket: true`. W szczegółach okazji: „1 przesiadka, jeden bilet
+(przewoźnik)” i przycisk rezerwacji w Aviasales.
+
+Hotele dla kierunków z przesiadką: identyfikatory TripAdvisora w `shared/hotel-geo.ts` (sprawdzone 2026-11-19:
+hotele z listy leżą w danym mieście) i dodatkowe zapytanie „Z przesiadką” na końcu `scanHotelsForDeals` —
+dostają hotele z puli zapytań, która zostanie po zwykłych kierunkach.
+
+## 13a. Z lotniska do miasta (podstrona `?lotniska`)
+
+Dla każdego lotniska docelowego: czym dojechać do centrum albo do wybranego hotelu, ile to trwa i ile kosztuje
+bilet. Adresy: `?lotniska` (lista z wyszukiwarką), `?lotnisko=BGY`, `?lotnisko=BGY&hotel=45.70,9.66&hn=Nazwa`
+(trasa do hotelu — link „dojazd z lotniska” przy każdym hotelu okazji).
+
+- **Dane** (`shared/airport-transfers.ts`): ręcznie opisane dojazdy dla ok. 190 lotnisk — środek transportu,
+  linia/przewoźnik, przystanek docelowy (ze współrzędnymi), czas i cena biletu w jedną stronę w walucie kraju,
+  orientacyjnie (stan 2025/2026). Taksówka bez stałej stawki to szacunek: (15 zł + 4 zł/km drogi) × poziom cen
+  w kraju, droga ≈ 1,3 × odległość w linii prostej. Ceny w złotych po kursie NBP (`meta.fx`). Test
+  `server/test/transfers.test.ts` pilnuje, żeby każdy kierunek z hotelami miał dojazd.
+- **Do hotelu**: ostatni odcinek od przystanku — pieszo do 1,5 km, dalej komunikacja miejska albo taksówka
+  (szacunek). Dojazdy do innego miasta (np. z Bergamo do Mediolanu) są wtedy ukrywane. Oznaczenia „najszybciej”
+  i „najtaniej”, link do trasy w Google Maps (komunikacją lub samochodem) i z przystanku do hotelu.
+- **Mapa**: MapLibre GL + OpenFreeMap (styl `dark`, dane OpenStreetMap; darmowe, bez klucza i limitów). Linie są
+  schematyczne (kierunek, nie przebieg trasy). Strona ładuje się osobnym plikiem JS (ok. 280 KB po kompresji),
+  tylko na tej podstronie. CARTO wymaga dziś klucza API, a serwery kafelków OSM nie są do takiego użycia.
+- **Koszt wyjazdu**: najtańszy dojazd komunikacją (bez niej taksówka podzielona na osoby, najwyżej 4) tam
+  i z powrotem trafia do pełnego kosztu jako „Z lotniska do miasta i z powrotem” (`CostBreakdown.cityTransfer`);
+  w szczegółach okazji jest też wiersz „Z lotniska: …” z linkiem do mapy.
+- **Współrzędne hoteli**: Xotelo zwraca położenie hotelu na liście; zapisujemy je (`HotelInfo.lat/lon`), a listy
+  zapisane wcześniej bez współrzędnych są pobierane ponownie.
+
 ## 14. Ograniczenia i rozwiązywanie problemów
 
 - Ceny są za osobę, w jedną stronę, bez bagażu rejestrowanego. Przed zakupem trzeba je sprawdzić u przewoźnika.

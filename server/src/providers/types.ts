@@ -19,6 +19,8 @@ export interface DailyFare {
   carrier: string | null;
   flightNo: string | null;
   deeplink: string | null;
+  /** Bilet z przesiadką u jednego przewoźnika (np. LOT przez Warszawę): liczba przesiadek. */
+  stops?: number;
 }
 
 export interface RouteCalendar {

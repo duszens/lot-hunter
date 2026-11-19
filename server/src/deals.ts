@@ -21,13 +21,14 @@ interface FareRow {
   prev_price: number | null;
   carrier: string | null;
   deeplink: string | null;
+  stops: number | null;
 }
 
 /** Wszystkie przyszłe ceny, typowe ceny tras i lotniska. */
 export function loadDataset(today = todayPL()): Dataset {
   const rows = db
     .prepare(
-      'SELECT provider, origin, dest, date, dep_time, arr_time, price, prev_price, carrier, deeplink FROM fares WHERE date > ?',
+      'SELECT provider, origin, dest, date, dep_time, arr_time, price, prev_price, carrier, deeplink, stops FROM fares WHERE date > ?',
     )
     .all(today) as unknown as FareRow[];
   // historia cen każdego lotu: najniższa widziana cena i pierwsza obserwacja
@@ -53,16 +54,22 @@ export function loadDataset(today = todayPL()): Dataset {
     link: r.deeplink,
     minSeen: hist.get(`${r.provider}|${r.origin}|${r.dest}|${r.date}`)?.min_seen ?? null,
     firstSeen: hist.get(`${r.provider}|${r.origin}|${r.dest}|${r.date}`)?.first_seen.slice(0, 10) ?? null,
+    ...(r.stops ? { stops: r.stops } : {}),
   }));
-  const calendars = engine.buildCalendars(fares, today);
+  // bilety z przesiadką trzymamy osobno: nie mogą „podmienić” lotu bezpośredniego na tej samej trasie
+  const isTicket = (f: { provider: string }) => f.provider === engine.TICKET_PROVIDER;
+  const calendars = engine.buildCalendars(fares.filter((f) => !isTicket(f)), today);
+  const tickets = engine.buildCalendars(fares.filter(isTicket), today);
   const since = new Date(Date.now() - 120 * 864e5).toISOString();
   const history = db
-    .prepare('SELECT origin, dest, price FROM fare_history WHERE observed_at >= ?')
-    .all(since) as { origin: string; dest: string; price: number }[];
+    .prepare('SELECT provider, origin, dest, price FROM fare_history WHERE observed_at >= ?')
+    .all(since) as { provider: string; origin: string; dest: string; price: number }[];
   return {
     airports: getAirports(),
     calendars,
-    baselines: engine.computeBaselines(calendars, history),
+    tickets,
+    ticketBaselines: engine.computeBaselines(tickets, history.filter(isTicket)),
+    baselines: engine.computeBaselines(calendars, history.filter((h) => !isTicket(h))),
     hotels: loadHotelData(today),
     homeAirports: config.origins,
   };

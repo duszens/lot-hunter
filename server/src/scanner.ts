@@ -2,14 +2,14 @@ import { config } from './config.ts';
 import { addDays, todayPL } from './dates.ts';
 import { db, pruneOld, replaceRouteFares, upsertAirport } from './db.ts';
 import { ryanair, ryanairHubs } from './providers/ryanair.ts';
-import { travelpayouts } from './providers/travelpayouts.ts';
+import { travelpayouts, travelpayoutsConn } from './providers/travelpayouts.ts';
 import type { FlightProvider } from './providers/types.ts';
 import { loadDataset } from './deals.ts';
 import { findDeals, type DealQuery } from '../../shared/engine.ts';
 import { scanHotels, type StayRequest } from './hotels/xotelo.ts';
 
 // kolejność ma znaczenie: przesiadki na końcu, gdy już wiadomo, dokąd są loty bezpośrednie
-export const providers: FlightProvider[] = [ryanair, travelpayouts, ryanairHubs];
+export const providers: FlightProvider[] = [ryanair, travelpayouts, ryanairHubs, travelpayoutsConn];
 
 export interface ScanState {
   running: boolean;
@@ -74,7 +74,7 @@ export async function runScan(log: (m: string) => void = console.log): Promise<{
       const directDests = new Set(
         (
           db
-            .prepare(`SELECT DISTINCT dest FROM fares WHERE origin IN (${config.origins.map(() => '?').join(',')})`)
+            .prepare(`SELECT DISTINCT dest FROM fares WHERE provider != 'tp-conn' AND origin IN (${config.origins.map(() => '?').join(',')})`)
             .all(...config.origins) as { dest: string }[]
         ).map((r) => r.dest),
       );
@@ -162,7 +162,14 @@ async function scanHotelsForDeals(today: string, log: (m: string) => void) {
       limit: 500,
     };
     const stays: StayRequest[] = [];
-    for (const q of [base, { ...base, weekendOnly: true }, ...config.homeOrigins.map((o) => ({ ...base, origins: [o] }))]) {
+    // na końcu kierunki z przesiadką — dostają hotele z puli zapytań, która zostanie po zwykłych
+    const queries: DealQuery[] = [
+      base,
+      { ...base, weekendOnly: true },
+      ...config.homeOrigins.map((o) => ({ ...base, origins: [o] })),
+      { ...base, tripType: 'connect', perRoute: 2 },
+    ];
+    for (const q of queries) {
       for (const d of findDeals(data, q, today).deals) {
         if (d.stay && d.stay.nights > 0) stays.push({ dest: d.destination.code, checkIn: d.stay.checkIn, checkOut: d.stay.checkOut });
       }

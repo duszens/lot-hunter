@@ -12,7 +12,7 @@ import { db } from './db.ts';
 import { loadDataset } from './deals.ts';
 import { buildMeta } from './meta.ts';
 import { lastScan, runScan, scanState } from './scanner.ts';
-import { encodeStatic, isHomeRoute, type HubsFile } from '../../shared/static-data.ts';
+import { encodeRoutes, encodeStatic, isHomeRoute, type HubsFile } from '../../shared/static-data.ts';
 import { findDeals } from '../../shared/engine.ts';
 import { todayPL } from './dates.ts';
 import { config } from './config.ts';
@@ -81,6 +81,11 @@ const target = resolve(outDir, 'lot-hunter.json');
 writeFileSync(target, json);
 const hubsAll = encodeStatic(dataset, meta, (key) => !isHomeRoute(key, config.origins));
 const hubs: HubsFile = { version: 1, generatedAt: hubsAll.generatedAt, providers: hubsAll.providers, routes: hubsAll.routes };
+// bilety z przesiadką (jedna rezerwacja) — razem z odcinkami przesiadek, bo potrzebne tylko w tym trybie
+if (dataset.tickets?.size) {
+  hubs.tickets = encodeRoutes(dataset.tickets, hubs.providers);
+  hubs.ticketBaselines = Object.fromEntries([...(dataset.ticketBaselines ?? [])].map(([k, v]) => [k, Math.round(v * 100) / 100]));
+}
 const hubsJson = JSON.stringify(hubs);
 writeFileSync(resolve(outDir, 'hubs.json'), hubsJson);
 
@@ -91,5 +96,6 @@ const kb = (n: number) => `${Math.round(n / 1024)} KB`;
 console.log(
   `✔ ${target}: ${Object.keys(file.routes).length} kierunków, ${meta.fareCount} cen, ` +
     `${kb(json.length)} (gzip ${kb(gzipSync(json).length)}); przesiadki: ${Object.keys(hubs.routes).length} odcinków, ` +
+    `${Object.keys(hubs.tickets ?? {}).length} tras z biletem z przesiadką, ` +
     `gzip ${kb(gzipSync(hubsJson).length)}`,
 );

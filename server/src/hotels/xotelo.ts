@@ -49,6 +49,7 @@ interface ListResponse {
       key: string;
       accommodation_type: string;
       review_summary?: { rating?: number; count?: number };
+      geo?: { latitude?: number; longitude?: number };
     }[];
   } | null;
 }
@@ -64,7 +65,11 @@ async function cityHotels(geo: string): Promise<HotelInfo[]> {
   const row = db.prepare('SELECT hotels, fetched_at FROM hotel_lists WHERE geo = ?').get(geo) as
     | { hotels: string; fetched_at: string }
     | undefined;
-  if (row && Date.now() - Date.parse(row.fetched_at) < LIST_TTL_MS) return JSON.parse(row.hotels);
+  if (row && Date.now() - Date.parse(row.fetched_at) < LIST_TTL_MS) {
+    const cached = JSON.parse(row.hotels) as HotelInfo[];
+    // listy zapisane przed dodaniem współrzędnych (trasa z lotniska do hotelu) pobieramy jeszcze raz
+    if (cached.every((h) => h.lat != null)) return cached;
+  }
 
   const data = await getJson<ListResponse>(`${API}/list?location_key=${geo}&limit=30&sort=best_value`, { retries: 2 });
   const all = (data.result?.list ?? []).map((h) => ({
@@ -73,6 +78,8 @@ async function cityHotels(geo: string): Promise<HotelInfo[]> {
     type: h.accommodation_type,
     rating: h.review_summary?.rating ?? null,
     reviews: h.review_summary?.count ?? null,
+    lat: h.geo?.latitude != null ? Math.round(h.geo.latitude * 1e5) / 1e5 : null,
+    lon: h.geo?.longitude != null ? Math.round(h.geo.longitude * 1e5) / 1e5 : null,
   }));
   // dobrze oceniane, z wieloma opiniami; kolejność Xotelo "best_value" (stosunek jakości do ceny)
   let picked = all.filter((h) => GOOD_TYPES.has(h.type) && (h.rating ?? 0) >= 4.2 && (h.reviews ?? 0) >= 150);

@@ -40,7 +40,8 @@ Inne komendy: `npm run check:travelpayouts` (test tokenu), `npm test`, `npm run 
 - budżet na osobę „wszystko w cenie” (loty, bagaż, dojazd, nocleg, wydatki na miejscu),
 - poziom cen w kraju i siła złotego względem roku temu (Eurostat, Bank Światowy, NBP),
 - okoliczne lotniska (Wrocław, Ostrawa, Rzeszów) z kosztem dojazdu, przycisk „Zaskocz mnie”,
-- przesiadki „zrób to sam” (osobne bilety Ryanair przez Alicante, Charleroi, Bergamo) do kierunków bez lotu bezpośredniego,
+- przesiadki „zrób to sam” (osobne bilety Ryanair przez Alicante, Charleroi, Bergamo) i bilety z przesiadką u przewoźnika (LOT, Lufthansa i inni, z Travelpayouts) do kierunków bez lotu bezpośredniego, z hotelami,
+- podstrona „Z lotniska do miasta”: mapa ulic z dojazdami z ~190 lotnisk, czas i ceny biletów, trasa do wybranego hotelu; bilety wliczone w pełny koszt,
 - „Wyczyść filtry” jednym kliknięciem.
 
 Szczegóły w sekcji 12 dokumentacji.
@@ -54,6 +55,7 @@ Szczegóły w sekcji 12 dokumentacji.
 | Open-Meteo (archiwum pogody i Marine) | nie | normy pogodowe i temperatura morza (skrypty `scripts/build-climate.mjs`, `build-sea.mjs`) |
 | Eurostat, Bank Światowy | nie | poziom cen w krajach (`scripts/build-price-levels.mjs`, raz do roku) |
 | NBP | nie | kursy walut dziś i rok temu (przy każdym eksporcie) |
+| OpenFreeMap (dane OpenStreetMap) | nie | mapa ulic na podstronie „Z lotniska do miasta” |
 
 Wizz Air nie udostępnia API bez ochrony antybotowej, dlatego trafia do aplikacji przez Travelpayouts.
 Żeby go włączyć: załóż konto na travelpayouts.com, skopiuj token API do `TRAVELPAYOUTS_TOKEN` w `.env`
