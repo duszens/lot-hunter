@@ -52,6 +52,8 @@ export interface Meta {
   shared?: string[];
   /** Kursy walut w krajach docelowych (NBP) — klucz: kod kraju. */
   fx?: Record<string, FxInfo>;
+  /** Ostatni pełny skan (hotele, odcinki przesiadek) — do pomijania zbędnych uruchomień w GitHub Actions. */
+  fullScanAt?: string | null;
   /** Kierunki dostępne tylko z przesiadką (via = lotniska przesiadkowe); odcinki w pliku data/hubs.json. */
   viaDestinations?: GeoAirport[];
 }

@@ -202,7 +202,11 @@ export default function App() {
   useEffect(() => {
     if (view !== 'weekends') return;
     setGrid(null);
-    fetchWeekends(filters).then(setGrid).catch((e: Error) => setError(e.message));
+    fetchWeekends(filters)
+      .then(setGrid)
+      .catch((e: Error) => {
+        if (e.name !== 'AbortError') setError(e.message);
+      });
     // siatka zależy tylko od lotnisk, powrotu na drugie lotnisko i kraju
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, filters.origins.join(), filters.mixAirports, filters.countries.join(), reloadKey]);
@@ -368,12 +372,13 @@ export default function App() {
           className="flex flex-col px-4 pb-6 pt-5 sm:px-6 lg:sticky lg:top-14 lg:h-[calc(100dvh-3.5rem)] lg:pb-5"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-            <h1 id="map-title" className="text-[26px] font-extrabold leading-tight tracking-tight text-ink">
+            {/* na telefonie nagłówek zawsze w osobnym wierszu: układ nie skacze, gdy dociąga się font */}
+            <h1 id="map-title" className="basis-full text-[26px] font-extrabold leading-tight tracking-tight text-ink sm:basis-auto">
               Gdzie polecieć taniej niż zwykle
             </h1>
             <div className="flex items-center gap-3">
               {meta && meta.destinations.length > 0 && view === 'map' && (
-                <p className="hidden text-[15px] text-muted xl:block">
+                <p className="hidden text-[15px] text-muted 2xl:block">
                   <span className="font-semibold text-cyan">{destWithDeals}</span> z{' '}
                   {filters.tripType === 'connect' ? (meta.viaDestinations?.length ?? 0) : meta.destinations.length}{' '}
                   {filters.tripType === 'connect' ? 'kierunków z przesiadką' : 'kierunków'} ma
@@ -495,7 +500,8 @@ export default function App() {
                 onChange={(id) => setFilters({ ...filters, period: id, month: '', sort: id ? 'price' : filters.sort === 'price' ? 'score' : filters.sort })}
               />
             )}
-            {meta && <TripPanel prefs={prefs} onChange={setPrefs} origins={selOrigins.length ? selOrigins : meta.origins} />}
+            {/* panel od razu (bez czekania na dane) — lista pod nim nie przeskakuje */}
+            <TripPanel prefs={prefs} onChange={setPrefs} origins={selOrigins.length ? selOrigins : (meta?.origins ?? [])} />
           </div>
 
           {(filters.dest || activePeriod) && (

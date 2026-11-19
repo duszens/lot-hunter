@@ -4,61 +4,22 @@
  * - statyczny (VITE_STATIC=1, hosting FTP): jeden plik data/lot-hunter.json wygenerowany
  *   przez GitHub Actions, a okazje liczy w przeglądarce ten sam silnik co serwer.
  */
-import {
-  buildCalendars,
-  connectionsFor,
-  findDeals,
-  routeCalendar,
-  weekendGrid,
-  type Dataset,
-  type DealQuery,
-  type Deal,
-  type RouteCalendar,
-  type SortKey,
-  type TripType,
-  type WeekendGrid,
-} from '../../../shared/engine';
-import { decodeFares, decodeStatic, type HubsFile, type Meta, type ScanState, type StaticFile } from '../../../shared/static-data';
-import { addDays, todayPL } from '../../../shared/dates';
-import { longWeekends, type LongWeekend } from '../../../shared/holidays';
+import type { DealQuery, Deal, RouteCalendar, WeekendGrid } from '../../../shared/engine';
+import type { Meta, ScanState } from '../../../shared/static-data';
 import type { TripSettings } from '../../../shared/trip';
 
 export type { AirportRef, Deal, LocalInfo, Leg, OnSite, RouteCalendar, SortKey, TripType, WeekendCell, WeekendGrid, Weather } from '../../../shared/engine';
 export { SORT_KEYS } from '../../../shared/engine';
 export type { DealHotel, HotelInfo, HotelOffer } from '../../../shared/hotels';
 import type { HotelInfo } from '../../../shared/hotels';
-import { HOTEL_GEO } from '../../../shared/hotel-geo';
 export type { FxInfo, GeoAirport, Meta, ScanState } from '../../../shared/static-data';
 export type { LongWeekend } from '../../../shared/holidays';
 export type { TripSettings } from '../../../shared/trip';
 
 export const STATIC = import.meta.env.VITE_STATIC === '1';
 
-export interface Filters {
-  origins: string[];
-  tripType: TripType;
-  minNights: number;
-  maxNights: number;
-  month: string; // YYYY-MM lub ''
-  /** Długi weekend (id z longWeekends: "start_end") — zastępuje miesiąc i liczbę nocy. */
-  period: string;
-  countries: string[];
-  /** Jeden kierunek (kod IATA) albo ''. */
-  dest: string;
-  maxPrice: number | null;
-  weekendOnly: boolean;
-  mixAirports: boolean;
-  minDiscount: number;
-  maxLeave: number | null;
-  minTemp: number | null;
-  /** Woda w morzu od (°C). */
-  minSea: number | null;
-  /** Dzień (wschód–zachód słońca) od (h). */
-  minDaylight: number | null;
-  /** Budżet na osobę: wszystko w cenie (zł). */
-  budget: number | null;
-  sort: SortKey;
-}
+export { toQuery, upcomingPeriods, type Filters } from './query';
+import { toQuery, type Filters } from './query';
 
 type DealsResult = { deals: Deal[]; candidates: number; tookMs: number };
 
@@ -70,66 +31,6 @@ async function json<T>(res: Response): Promise<T> {
   return res.json();
 }
 
-const monthRange = (month: string) => {
-  if (!month) return { dateFrom: undefined, dateTo: undefined };
-  const [y, m] = month.split('-').map(Number);
-  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return { dateFrom: `${month}-01`, dateTo: `${month}-${String(last).padStart(2, '0')}` };
-};
-
-/** Długie weekendy na najbliższe pół roku (liczone lokalnie z kalendarza świąt). */
-export const upcomingPeriods = (horizonDays = 180): LongWeekend[] => {
-  const today = todayPL();
-  return longWeekends(addDays(today, 1), addDays(today, horizonDays)).filter((w) => w.start > today);
-};
-
-/**
- * Zapytanie do silnika: filtry ze strony + ustawienia wyjazdu.
- * Długi weekend: wylot dzień przed pierwszym dniem wolnym lub w pierwszy dzień, powrót w ostatni
- * albo przedostatni; wszystkie terminy (bez progu rabatu), najtańsze na górze.
- */
-export function toQuery(f: Filters, origins: string[], trip?: TripSettings): DealQuery {
-  const allowed = f.origins.filter((o) => origins.includes(o));
-  const minNights = Math.min(30, Math.max(1, Math.round(f.minNights)));
-  const period = f.period ? upcomingPeriods(400).find((w) => w.id === f.period) : undefined;
-  const base: DealQuery = {
-    origins: allowed.length ? allowed : origins,
-    tripType: f.tripType,
-    minNights,
-    maxNights: Math.max(minNights, Math.min(30, Math.round(f.maxNights))),
-    ...monthRange(f.month),
-    maxPrice: f.maxPrice || undefined,
-    countries: f.countries.length ? f.countries : undefined,
-    dest: f.dest || undefined,
-    weekendOnly: f.weekendOnly,
-    mixAirports: f.mixAirports,
-    // -100 = wszystkie ceny, także drożej niż zwykle (kalendarz weekendów, długie weekendy)
-    // budżet: wszystkie terminy, które się w nim mieszczą (bez progu rabatu)
-    minDiscount: f.budget ? -1 : Math.min(90, Math.max(-100, f.minDiscount)) / 100,
-    maxLeave: f.maxLeave ?? undefined,
-    minTemp: f.minTemp ?? undefined,
-    minSea: f.minSea ?? undefined,
-    minDaylight: f.minDaylight ?? undefined,
-    budget: f.budget ?? undefined,
-    perRoute: 3,
-    sort: f.sort,
-    limit: 120,
-    trip,
-  };
-  if (!period || f.tripType === 'oneway') return base;
-  return {
-    ...base,
-    dateFrom: addDays(period.start, -1),
-    dateTo: period.start,
-    backFrom: addDays(period.end, -1),
-    backTo: period.end,
-    minNights: Math.max(1, period.days - 3),
-    maxNights: period.days,
-    weekendOnly: false,
-    minDiscount: -1,
-    perRoute: 1,
-  };
-}
 
 export function dealsParams(q: DealQuery) {
   const p = new URLSearchParams();
@@ -159,54 +60,40 @@ export function dealsParams(q: DealQuery) {
   return p;
 }
 
-/* ---------- tryb statyczny ---------- */
-
-let staticData: Promise<{ meta: Meta; data: Dataset }> | null = null;
-
-function loadStatic() {
-  staticData ??= fetch(`${import.meta.env.BASE_URL}data/lot-hunter.json`, { cache: 'no-cache' })
-    .then((r) => {
-      if (!r.ok) throw new Error(`Nie udało się wczytać danych (kod ${r.status})`);
-      return r.json() as Promise<StaticFile>;
-    })
-    .then((file) => ({ meta: file.meta, data: decodeStatic(file, todayPL()) }))
-    .catch((e) => {
-      staticData = null; // pozwól spróbować ponownie
-      throw e;
-    });
-  return staticData;
-}
+/* ---------- tryb statyczny: obliczenia w wątku w tle ---------- */
 
 /**
- * Przesiadki: odcinki z lotnisk przesiadkowych są w osobnym pliku (ok. 200 KB), pobieranym dopiero przy
- * pierwszym wyborze „Z przesiadką”. Trasy z przesiadką liczone raz i zapamiętywane w zbiorze danych.
+ * Wczytanie danych (ok. 3 MB JSON) i liczenie okazji odbywa się w Web Workerze, więc strona nie zamiera
+ * na czas obliczeń. Bez obsługi workerów (bardzo stare przeglądarki) liczymy w głównym wątku.
  */
-let hubsLoaded: Promise<void> | null = null;
-function loadHubs(data: Dataset) {
-  hubsLoaded ??= fetch(`${import.meta.env.BASE_URL}data/hubs.json`, { cache: 'no-cache' })
-    .then((r) => {
-      if (!r.ok) throw new Error(`Nie udało się wczytać przesiadek (kod ${r.status})`);
-      return r.json() as Promise<HubsFile>;
-    })
-    .then((hubs) => {
-      const today = todayPL();
-      const all = buildCalendars([...[...data.calendars.values()].flatMap((m) => [...m.values()]), ...decodeFares(hubs)], today);
-      const tickets = hubs.tickets ? buildCalendars(decodeFares(hubs, hubs.tickets), today) : undefined;
-      // trasy z przesiadką liczymy na pełnych kalendarzach, wynik zostaje w głównym zbiorze danych
-      data.connections = connectionsFor({
-        ...data,
-        calendars: all,
-        tickets,
-        ticketBaselines: hubs.ticketBaselines ? new Map(Object.entries(hubs.ticketBaselines)) : undefined,
-        connections: undefined,
-      });
-    })
-    .catch((e) => {
-      hubsLoaded = null;
-      throw e;
-    });
-  return hubsLoaded;
-}
+type Engine = typeof import('./static-engine');
+type Call = <K extends keyof Engine>(kind: K, ...args: Parameters<Engine[K]>) => Promise<Awaited<ReturnType<Engine[K]>>>;
+
+const base = () => new URL(import.meta.env.BASE_URL, location.href).href;
+let worker: Worker | null = null;
+let seq = 0;
+const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+
+const call: Call = (kind, ...args) => {
+  if (typeof Worker === 'undefined') {
+    return import('./static-engine').then((m) => (m[kind] as (...a: unknown[]) => unknown)(base(), ...args.slice(1))) as never;
+  }
+  if (!worker) {
+    worker = new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (e: MessageEvent<{ id: number; ok: boolean; value?: unknown; error?: string }>) => {
+      const p = pending.get(e.data.id);
+      if (!p) return;
+      pending.delete(e.data.id);
+      if (e.data.ok) p.resolve(e.data.value);
+      else p.reject(Object.assign(new Error(e.data.error ?? 'Błąd obliczeń'), { name: e.data.error === 'superseded' ? 'AbortError' : 'Error' }));
+    };
+  }
+  const id = ++seq;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    worker!.postMessage({ id, kind, args: [base(), ...args.slice(1)] });
+  }) as never;
+};
 
 /* ---------- API ---------- */
 
@@ -214,19 +101,16 @@ function loadHubs(data: Dataset) {
 export const sharedSlugs = new Set<string>();
 
 export const fetchMeta = (): Promise<Meta> =>
-  (STATIC ? loadStatic().then((s) => s.meta) : fetch('/api/meta').then((r) => json<Meta>(r))).then((m) => {
+  (STATIC ? call('meta', '') : fetch('/api/meta').then((r) => json<Meta>(r))).then((m) => {
     for (const s of m.shared ?? []) sharedSlugs.add(s);
     return m;
   });
 
 export async function fetchDeals(f: Filters, trip: TripSettings | undefined, signal?: AbortSignal): Promise<DealsResult> {
   if (STATIC) {
-    const { meta, data } = await loadStatic();
-    if (f.tripType === 'connect') await loadHubs(data);
+    const r = await call('deals', '', f, trip);
     signal?.throwIfAborted();
-    const t0 = performance.now();
-    const r = findDeals(data, toQuery(f, meta.origins.map((o) => o.code), trip), todayPL());
-    return { ...r, tookMs: Math.round(performance.now() - t0) };
+    return r;
   }
   const meta = await fetchMeta();
   const q = toQuery(f, meta.origins.map((o) => o.code), trip);
@@ -234,16 +118,7 @@ export async function fetchDeals(f: Filters, trip: TripSettings | undefined, sig
 }
 
 export async function fetchWeekends(f: Filters): Promise<WeekendGrid> {
-  if (STATIC) {
-    const { meta, data } = await loadStatic();
-    const origins = meta.origins.map((o) => o.code);
-    const allowed = f.origins.filter((o) => origins.includes(o));
-    return weekendGrid(
-      data,
-      { origins: allowed.length ? allowed : origins, mixAirports: f.mixAirports, countries: f.countries },
-      todayPL(),
-    );
-  }
+  if (STATIC) return call('weekends', '', f);
   const p = new URLSearchParams({ origins: f.origins.join(','), mixAirports: f.mixAirports ? '1' : '0' });
   if (f.countries.length) p.set('countries', f.countries.join(','));
   return fetch(`/api/weekends?${p}`).then((r) => json<WeekendGrid>(r));
@@ -251,11 +126,7 @@ export async function fetchWeekends(f: Filters): Promise<WeekendGrid> {
 
 export const fetchRoute = (o: string, d: string, back?: string, backFrom?: string): Promise<RouteCalendar> =>
   STATIC
-    ? loadStatic().then(async ({ data }) => {
-        // trasa z przesiadką: kalendarz z pliku przesiadek
-        if (!data.calendars.has(`${o}-${d}`)) await loadHubs(data);
-        return routeCalendar(data, o, d, back, backFrom);
-      })
+    ? call('route', '', o, d, back, backFrom)
     : fetch(`/api/routes/${o}/${d}?${new URLSearchParams({ ...(back ? { back } : {}), ...(backFrom ? { from: backFrom } : {}) })}`).then((r) =>
         json<RouteCalendar>(r),
       );
@@ -263,9 +134,7 @@ export const fetchRoute = (o: string, d: string, back?: string, backFrom?: strin
 /** Hotele w mieście lotniska (z położeniem) — do trasy z lotniska do hotelu. */
 export async function fetchCityHotels(code: string): Promise<HotelInfo[]> {
   if (!STATIC) return [];
-  const { data } = await loadStatic();
-  const geo = HOTEL_GEO[code];
-  return (geo ? data.hotels?.cities[geo]?.hotels : undefined)?.filter((h) => h.lat != null && h.lon != null) ?? [];
+  return call('cityHotels', '', code);
 }
 
 export const startScan = () => fetch('/api/scan', { method: 'POST' }).then((r) => json<{ scan: ScanState }>(r));

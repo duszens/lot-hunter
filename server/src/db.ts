@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { config, HOME_AIRPORTS } from './config.ts';
 import type { Airport, DailyFare } from './providers/types.ts';
+import { cityPl } from '../../shared/city-names.ts';
 
 mkdirSync(dirname(config.dbPath), { recursive: true });
 
@@ -98,7 +99,7 @@ export function getAirports(): Map<string, Airport> {
   return new Map(
     rows.map((r) => [
       r.code,
-      { code: r.code, name: r.name, city: r.city, country: r.country, countryCode: r.country_code, lat: r.lat, lon: r.lon, tz: r.tz },
+      { code: r.code, name: r.name, city: cityPl(r.code, r.city), country: r.country, countryCode: r.country_code, lat: r.lat, lon: r.lon, tz: r.tz },
     ]),
   );
 }

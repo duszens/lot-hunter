@@ -18,6 +18,7 @@ import { todayPL } from './dates.ts';
 import { config } from './config.ts';
 import { writeShareCards } from './share.ts';
 import { fetchFx } from './fx.ts';
+import { writeSeoPages } from './seo.ts';
 
 const outIdx = process.argv.indexOf('--out');
 const outDir = resolve(outIdx > 0 ? process.argv[outIdx + 1] : resolve(ROOT, 'web/dist'), 'data');
@@ -88,6 +89,14 @@ if (dataset.tickets?.size) {
 }
 const hubsJson = JSON.stringify(hubs);
 writeFileSync(resolve(outDir, 'hubs.json'), hubsJson);
+
+// strony dla wyszukiwarek: dojazdy z lotnisk (statyczny HTML), sitemap.xml, robots.txt
+try {
+  const n = writeSeoPages(resolve(outDir, '..'), dataset, meta, SITE_URL, config.homeOrigins);
+  console.log(`✔ Strony dojazdów z lotnisk: ${n}, sitemap.xml, robots.txt`);
+} catch (e) {
+  console.error(`✖ Strony SEO: ${(e as Error).message}`);
+}
 
 // scal WAL z bazą, żeby cache GitHub Actions zawierał komplet danych
 db.exec('PRAGMA wal_checkpoint(TRUNCATE)');

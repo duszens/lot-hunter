@@ -282,6 +282,10 @@ const T: Record<string, AirportTuple> = {
     ['taxi', 'Taksówka do Westport', 'Westport', 60, 90, 53.8000, -9.5170],
   ]],
   NQY: ['Newquay, centrum', 50.4140, -5.0770, [['bus', 'Autobus 56', 'Newquay, centrum', 20, 3]]],
+  NQZ: ['Astana, Bajterek', 51.1283, 71.4305, [
+    ['bus', 'Autobus 10 / 12', 'Astana, centrum', 40, 100],
+    ['taxi', 'Taksówka (aplikacja Yandex Go)', null, 25, 3000],
+  ]],
   NRN: ['Düsseldorf, stare miasto', 51.2250, 6.7760, [['bus', 'Autobus SW1 + pociąg z Weeze', 'Düsseldorf Hauptbahnhof', 90, 20, 51.2200, 6.7940]]],
   NUE: ['Norymberga, stare miasto', 49.4540, 11.0780, [['metro', 'U-Bahn U2', 'Nürnberg Hauptbahnhof', 12, 3.7, 49.4460, 11.0820]]],
   NWI: ['Norwich, centrum', 52.6300, 1.2970, [['bus', 'Autobus 501', 'Norwich, centrum', 25, 3]]],

@@ -4,7 +4,6 @@ import type { FeatureCollection, MultiPolygon } from 'geojson';
 import { Minus, Plus, Scan } from 'lucide-react';
 import type { Deal, GeoAirport } from '../lib/api';
 import { flagEmoji, money, pct } from '../lib/format';
-import basemapJson from '../assets/basemap.json';
 import { CLIMATE } from '../../../shared/climate';
 import { SEA } from '../../../shared/sea';
 
@@ -15,7 +14,11 @@ import { SEA } from '../../../shared/sea';
  * Punkty i etykiety mają stały rozmiar niezależnie od przybliżenia.
  */
 
-const basemap = basemapJson as unknown as FeatureCollection<MultiPolygon, { name: string }>;
+type Basemap = FeatureCollection<MultiPolygon, { name: string }>;
+// kontury krajów (ok. 330 KB) w osobnym pliku — nie spowalniają startu strony; punkty i trasy rysują się od razu
+let basemapCache: Basemap | null = null;
+const loadBasemap = () =>
+  import('../assets/basemap.json').then((m) => (basemapCache = m.default as unknown as Basemap));
 const POLAND = '616';
 const MAX_ZOOM = 8;
 
@@ -78,6 +81,10 @@ export function RouteMap({
   const wrap = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [basemap, setBasemap] = useState<Basemap | null>(basemapCache);
+  useEffect(() => {
+    if (!basemap) loadBasemap().then(setBasemap, () => {});
+  }, [basemap]);
   const [view, setView] = useState<View>({ k: 1, x: 0, y: 0 });
   const [focus, setFocus] = useState<string | null>(null);
   const drag = useRef<{ id: number; sx: number; sy: number; vx: number; vy: number; moved: boolean } | null>(null);
@@ -112,7 +119,7 @@ export function RouteMap({
         { type: 'MultiPoint', coordinates: [...o, ...d].map(ll) },
       );
     const path = geoPath(projection);
-    const countries = basemap.features.map((f) => ({ id: String(f.id), name: f.properties.name, d: path(f) ?? '' }));
+    const countries = (basemap?.features ?? []).map((f) => ({ id: String(f.id), name: f.properties.name, d: path(f) ?? '' }));
     const graticule = path(geoGraticule10()) ?? '';
 
     const best = new Map<string, Deal>();
@@ -129,7 +136,7 @@ export function RouteMap({
     const route = (from: GeoAirport, to: GeoAirport) =>
       path({ type: 'LineString', coordinates: [ll(from), ll(to)] }) ?? '';
     return { countries, graticule, points, home, maxDist, route };
-  }, [size, origins, destinations, deals]);
+  }, [size, origins, destinations, deals, basemap]);
 
   // przy zmianie rozmiaru wracamy do całej mapy
   useEffect(() => setView({ k: 1, x: 0, y: 0 }), [size?.w, size?.h]);

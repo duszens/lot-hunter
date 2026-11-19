@@ -31,8 +31,18 @@
   color-scheme: dark;
 }
 
+/* font zastępczy o szerokości zbliżonej do Sofia Sans Semi Condensed — tekst nie zmienia łamania,
+   gdy dociąga się właściwy font (mniejsze przeskakiwanie układu) */
+@font-face {
+  font-family: 'Sofia Fallback';
+  src: local('Arial'), local('Liberation Sans'), local('Helvetica'), local('Roboto');
+  size-adjust: 92%;
+  ascent-override: 102%;
+  descent-override: 26%;
+}
+
 @theme inline {
-  --font-sans: 'Sofia Sans Semi Condensed Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Sofia Sans Semi Condensed Variable', 'Sofia Fallback', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Azeret Mono Variable', ui-monospace, monospace;
   --color-bg: var(--bg);
   --color-panel: var(--panel);

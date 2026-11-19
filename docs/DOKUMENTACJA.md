@@ -495,6 +495,41 @@ bilet. Adresy: `?lotniska` (lista z wyszukiwarką), `?lotnisko=BGY`, `?lotnisko=
 - **Współrzędne hoteli**: Xotelo zwraca położenie hotelu na liście; zapisujemy je (`HotelInfo.lat/lon`), a listy
   zapisane wcześniej bez współrzędnych są pobierane ponownie.
 
+## 13b. Wydajność, SEO i harmonogram (audyt 2026-11-19)
+
+- **Wątek w tle**: w wersji statycznej dane (ok. 3 MB JSON) i liczenie okazji działają w Web Workerze
+  (`web/src/lib/engine.worker.ts` → `static-engine.ts`); główny wątek dostaje gotowe wyniki. Przy szybkim
+  przeklikiwaniu filtrów liczone jest tylko najnowsze zapytanie (starsze kończą się `AbortError`). Filtry → zapytanie:
+  `web/src/lib/query.ts` (wspólne dla obu wątków).
+- **Podział plików JS**: kontury krajów (`basemap.json`, ok. 330 KB) i mapa ulic (MapLibre, ok. 1 MB, wątek
+  `maplibre-gl-worker-*.mjs` — `.htaccess` nadaje mu typ JavaScript) ładują się osobno. Skrypt Travelpayouts Drive
+  wczytuje się po pierwszej interakcji albo 6 s po załadowaniu strony.
+- **Brak przeskakiwania układu**: font zastępczy `Sofia Fallback` (Arial, `size-adjust: 92%`) ma szerokość zbliżoną
+  do Sofia Sans; panel „Twój wyjazd” renderuje się od razu. Wynik: CLS 0 na telefonie, tablecie i komputerze.
+- **Polskie nazwy miast**: `shared/city-names.ts` (stosowane w `getAirports`); lotniska jednego miasta muszą mieć tę
+  samą nazwę.
+- **SEO** (`server/src/seo.ts`, przy eksporcie): `lotnisko/<kod>.html` — statyczna strona „Jak dojechać z lotniska do
+  centrum” dla każdego lotniska (ceny, czas, najtańszy lot, link do mapy i okazji, BreadcrumbList), `lotniska.html`,
+  `sitemap.xml`, `robots.txt`. Nagłówki bezpieczeństwa w `web/public/.htaccess` (HSTS, nosniff, frame-ancestors,
+  Referrer-Policy, Permissions-Policy).
+- **Hosting**: LiteSpeed na seohost blokuje (429 na 5 min) zapytania z narzędzi (curl, HeadlessChrome) — testy
+  i monitoring muszą wysyłać nagłówek User-Agent przeglądarki. Googlebot i podglądy linków przechodzą.
+- **Harmonogram skanów**: GitHub pomija lub opóźnia część uruchomień z `schedule`. Główny zegar to cron-job.org,
+  który wywołuje `workflow_dispatch` przez API (`pelny=false` co 2 h, `pelny=true` co 6 h). Harmonogram GitHuba zostaje
+  jako zapas: krok „Czy skan jest potrzebny?” kończy uruchomienie, jeśli dane na stronie mają mniej niż 100 min
+  (a dla pełnego skanu także `meta.fullScanAt` mniej niż 5 h).
+
+### Konfiguracja cron-job.org
+
+1. GitHub → Settings → Developer settings → Fine-grained tokens → Generate: repozytorium `lot-hunter`,
+   uprawnienie **Actions: Read and write** (nic więcej), ważność np. 1 rok.
+2. cron-job.org (darmowe konto) → Create cronjob, dwa zadania:
+   - URL `https://api.github.com/repos/duszens/lot-hunter/actions/workflows/deploy.yml/dispatches`, metoda **POST**;
+   - nagłówki: `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `Content-Type: application/json`;
+   - treść: `{"ref":"main","inputs":{"pelny":"false"}}` — co 2 h (np. 2, 4, 8, 10, 14, 16, 20, 22:05 UTC);
+   - drugie zadanie z `{"ref":"main","inputs":{"pelny":"true"}}` — o 0, 6, 12, 18:05 UTC.
+3. Odpowiedź 204 = uruchomiono. Po wygaśnięciu tokenu zadania zaczną zwracać 401 (cron-job.org wysyła e-mail).
+
 ## 14. Ograniczenia i rozwiązywanie problemów
 
 - Ceny są za osobę, w jedną stronę, bez bagażu rejestrowanego. Przed zakupem trzeba je sprawdzić u przewoźnika.

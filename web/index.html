@@ -16,14 +16,28 @@
     <meta property="og:image:width" content="600" />
     <meta property="og:image:height" content="315" />
     <meta name="twitter:card" content="summary_large_image" />
-    <!-- Travelpayouts Drive -->
-    <script nowprocket data-noptimize="1" data-cfasync="false" data-wpfc-render="false" seraph-accel-crit="1" data-no-defer="1" data-cmp-ab="2">
+    <!-- Travelpayouts Drive: ładowany dopiero po pierwszej interakcji albo kilka sekund po załadowaniu strony,
+         żeby nie blokował startu (pomiar Lighthouse: do 4,7 s blokady głównego wątku) -->
+    <script>
       (function () {
-          var script = document.createElement("script");
-          script.async = 1;
-          script.setAttribute("data-cmp-ab","2");
+        var done = false;
+        function load() {
+          if (done) return;
+          done = true;
+          var script = document.createElement('script');
+          script.async = true;
+          script.setAttribute('data-cmp-ab', '2');
           script.src = 'https://emrld.ltd/NjAzMDcy.js?t=603072';
           document.head.appendChild(script);
+        }
+        ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(function (e) {
+          addEventListener(e, load, { once: true, passive: true });
+        });
+        addEventListener('load', function () {
+          setTimeout(function () {
+            (window.requestIdleCallback || setTimeout)(load);
+          }, 6000);
+        });
       })();
     </script>
   </head>

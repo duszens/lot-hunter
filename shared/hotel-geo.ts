@@ -125,7 +125,9 @@ export const HOTEL_GEO: Record<string, string> = {
   NDR: 'g1056645', // Nador
   NOC: 'g186627', // Westport (Knock)
   NQY: 'g186239', // Newquay
+  NQZ: 'g293944', // Astana
   NRN: 'g187373', // Düsseldorf
+  NUE: 'g187310', // Norymberga
   NWI: 'g186342', // Norwich
   OLB: 'g187883', // Olbia
   OPO: 'g189180', // Porto

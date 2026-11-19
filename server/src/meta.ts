@@ -74,5 +74,8 @@ export function buildMeta(): Meta {
     lastScan: last ? { finishedAt: last.finished_at, fares: last.fares_count, routes: last.routes_count } : null,
     scan: { running: scanState.running, startedAt: scanState.startedAt, total: scanState.total, done: scanState.done, lastError: scanState.lastError },
     horizonDays: config.horizonDays,
+    // odcinki przesiadek pobiera tylko pełny skan — ich czas = czas ostatniego pełnego skanu
+    fullScanAt:
+      (db.prepare("SELECT MAX(fetched_at) AS t FROM fares WHERE provider = 'ryanair-hubs'").get() as { t: string | null }).t ?? null,
   };
 }

@@ -1,0 +1,95 @@
+/**
+ * Filtry strony → zapytanie do silnika okazji. Wspólne dla głównego wątku i wątku w tle (engine.worker.ts).
+ */
+import type { DealQuery, SortKey, TripType } from '../../../shared/engine';
+import { addDays, todayPL } from '../../../shared/dates';
+import { longWeekends, type LongWeekend } from '../../../shared/holidays';
+import type { TripSettings } from '../../../shared/trip';
+
+export interface Filters {
+  origins: string[];
+  tripType: TripType;
+  minNights: number;
+  maxNights: number;
+  month: string; // YYYY-MM lub ''
+  /** Długi weekend (id z longWeekends: "start_end") — zastępuje miesiąc i liczbę nocy. */
+  period: string;
+  countries: string[];
+  /** Jeden kierunek (kod IATA) albo ''. */
+  dest: string;
+  maxPrice: number | null;
+  weekendOnly: boolean;
+  mixAirports: boolean;
+  minDiscount: number;
+  maxLeave: number | null;
+  minTemp: number | null;
+  /** Woda w morzu od (°C). */
+  minSea: number | null;
+  /** Dzień (wschód–zachód słońca) od (h). */
+  minDaylight: number | null;
+  /** Budżet na osobę: wszystko w cenie (zł). */
+  budget: number | null;
+  sort: SortKey;
+}
+
+const monthRange = (month: string) => {
+  if (!month) return { dateFrom: undefined, dateTo: undefined };
+  const [y, m] = month.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { dateFrom: `${month}-01`, dateTo: `${month}-${String(last).padStart(2, '0')}` };
+};
+
+/** Długie weekendy na najbliższe pół roku (liczone lokalnie z kalendarza świąt). */
+export const upcomingPeriods = (horizonDays = 180): LongWeekend[] => {
+  const today = todayPL();
+  return longWeekends(addDays(today, 1), addDays(today, horizonDays)).filter((w) => w.start > today);
+};
+
+/**
+ * Zapytanie do silnika: filtry ze strony + ustawienia wyjazdu.
+ * Długi weekend: wylot dzień przed pierwszym dniem wolnym lub w pierwszy dzień, powrót w ostatni
+ * albo przedostatni; wszystkie terminy (bez progu rabatu), najtańsze na górze.
+ */
+export function toQuery(f: Filters, origins: string[], trip?: TripSettings): DealQuery {
+  const allowed = f.origins.filter((o) => origins.includes(o));
+  const minNights = Math.min(30, Math.max(1, Math.round(f.minNights)));
+  const period = f.period ? upcomingPeriods(400).find((w) => w.id === f.period) : undefined;
+  const base: DealQuery = {
+    origins: allowed.length ? allowed : origins,
+    tripType: f.tripType,
+    minNights,
+    maxNights: Math.max(minNights, Math.min(30, Math.round(f.maxNights))),
+    ...monthRange(f.month),
+    maxPrice: f.maxPrice || undefined,
+    countries: f.countries.length ? f.countries : undefined,
+    dest: f.dest || undefined,
+    weekendOnly: f.weekendOnly,
+    mixAirports: f.mixAirports,
+    // -100 = wszystkie ceny, także drożej niż zwykle (kalendarz weekendów, długie weekendy)
+    // budżet: wszystkie terminy, które się w nim mieszczą (bez progu rabatu)
+    minDiscount: f.budget ? -1 : Math.min(90, Math.max(-100, f.minDiscount)) / 100,
+    maxLeave: f.maxLeave ?? undefined,
+    minTemp: f.minTemp ?? undefined,
+    minSea: f.minSea ?? undefined,
+    minDaylight: f.minDaylight ?? undefined,
+    budget: f.budget ?? undefined,
+    perRoute: 3,
+    sort: f.sort,
+    limit: 120,
+    trip,
+  };
+  if (!period || f.tripType === 'oneway') return base;
+  return {
+    ...base,
+    dateFrom: addDays(period.start, -1),
+    dateTo: period.start,
+    backFrom: addDays(period.end, -1),
+    backTo: period.end,
+    minNights: Math.max(1, period.days - 3),
+    maxNights: period.days,
+    weekendOnly: false,
+    minDiscount: -1,
+    perRoute: 1,
+  };
+}
+
