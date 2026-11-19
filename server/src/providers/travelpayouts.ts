@@ -269,6 +269,7 @@ export const travelpayouts: FlightProvider = {
 /** Bilety z przesiadką: najwyżej tyle godzin podróży w jedną stronę i tyle km od lotniska wylotu. */
 const CONN_MAX_HOURS = 14;
 const CONN_MAX_KM = 4500;
+const BLOCKED_COUNTRIES = new Set(['RU', 'BY']);
 
 const kmBetween = (a: Airport | null, b: Airport | null) => {
   if (a?.lat == null || a.lon == null || b?.lat == null || b.lon == null) return null;
@@ -309,6 +310,8 @@ export const travelpayoutsConn: FlightProvider = {
       const far = home.has(o) ? d : o;
       if (!home.has(o) && !home.has(d)) return;
       const ap = airportIndex?.get(far);
+      // bez lotów do/z Rosji i Białorusi (sankcje, zamknięta przestrzeń powietrzna, ostrzeżenia MSZ)
+      if (ap && BLOCKED_COUNTRIES.has(ap.country_code)) return;
       // tylko kierunki bez lotu bezpośredniego (także do innego lotniska w tym samym mieście), poza Polską
       if (!ap || ctx.directDests.has(far) || directCities.has(ap.city_code) || homeCountries.has(ap.country_code)) return;
       const km = kmBetween(toAirport(o), toAirport(d));

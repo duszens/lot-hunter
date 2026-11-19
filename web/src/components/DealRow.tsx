@@ -624,21 +624,22 @@ export function DealRow({
           {d.hotel && (
             <span className="mt-0.5 flex items-center gap-1.5 text-[13px] text-ink-2">
               <BedDouble size={13} className="shrink-0 text-muted" aria-hidden="true" />
-              <span className="truncate">
-                {withLabel(d, true)} {d.hotel.exact ? '' : 'ok. '}
-                <span className="font-semibold tabular-nums text-ink">{money(d.cost?.total ?? d.hotel.perPerson)}</span> na osobę
-                {d.hotel.discount != null && d.hotel.discount >= 0.05 && (
-                  <span className="ml-1.5 font-semibold text-green tabular-nums">−{pct(d.hotel.discount)}</span>
-                )}
+              {/* kwota i rabat zawsze widoczne; na wąskim ekranie skraca się tylko opis */}
+              <span className="shrink-0 font-semibold tabular-nums text-ink">
+                {d.hotel.exact ? '' : 'ok. '}
+                {money(d.cost?.total ?? d.hotel.perPerson)}
               </span>
+              <span className="min-w-0 truncate">/os. {withLabel(d, true)}</span>
+              {d.hotel.discount != null && d.hotel.discount >= 0.05 && (
+                <span className="shrink-0 font-semibold text-green tabular-nums">−{pct(d.hotel.discount)}</span>
+              )}
             </span>
           )}
           {!d.hotel && d.cost && extrasFor(d) > 0 && (
             <span className="mt-0.5 flex items-center gap-1.5 text-[13px] text-ink-2">
               <Wallet size={13} className="shrink-0 text-muted" aria-hidden="true" />
-              <span className="truncate">
-                {withLabel(d, false)} <span className="font-semibold tabular-nums text-ink">{money(d.cost.total)}</span> na osobę
-              </span>
+              <span className="shrink-0 font-semibold tabular-nums text-ink">{money(d.cost.total)}</span>
+              <span className="min-w-0 truncate">/os. {withLabel(d, false)}</span>
             </span>
           )}
         </span>
