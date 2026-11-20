@@ -1,6 +1,6 @@
 # Lot Hunter — dokumentacja
 
-Stan na: 18 listopada 2026 r. (wersja 0.1.0)
+Stan na: 20 listopada 2026 r. (wersja 0.1.0)
 
 ## 1. Podsumowanie
 
@@ -535,6 +535,50 @@ bilet. Adresy: `?lotniska` (lista z wyszukiwarką), `?lotnisko=BGY`, `?lotnisko=
    - treść: `{"ref":"main","inputs":{"pelny":"false"}}` — co 2 h (np. 2, 4, 8, 10, 14, 16, 20, 22:05 UTC);
    - drugie zadanie z `{"ref":"main","inputs":{"pelny":"true"}}` — o 0, 6, 12, 18:05 UTC.
 3. Odpowiedź 204 = uruchomiono. Po wygaśnięciu tokenu zadania zaczną zwracać 401 (cron-job.org wysyła e-mail).
+
+## 13c. Planer podróży (podstrona `?planer`)
+
+Kod: `web/src/components/PlannerPage.tsx`, logika `web/src/lib/plans.ts`. Wszystko w przeglądarce, bez serwera.
+
+- **Start** (`?planer`, `?planer&cel=BCN`): kierunek, okno dat wylotu, liczba nocy, osoby, bagaż, lotniska wylotu.
+  Silnik zwraca **wszystkie terminy** (opcja `DealQuery.allDates` wyłącza rozkładanie okazji co tydzień; próg rabatu −100%),
+  posortowane po pełnym koszcie na osobę. Nad listą pasek „najtańszy wyjazd wg dnia wylotu” (klik = filtr dnia).
+- **Plan** (`?planer=<id>`): zapis w `localStorage` (`lot-hunter:plans`, do 30 planów) z kopią okazji z dnia utworzenia.
+  - Dzień po dniu: godziny lotów, wyjazd z domu (z „Twój wyjazd”), dojazd z lotniska, zameldowanie, wymeldowanie, najpóźniejszy
+    wyjazd na lotnisko (2 h przed odlotem + dojazd). Godziny na zwiedzanie w dniu: 8–22, minus przylot/odlot (`tripDays`).
+  - Pogoda: prognoza Open-Meteo, gdy wyjazd jest za ≤ 14 dni, inaczej średnia z lat; zachód słońca; święta w kraju (Nager.Date).
+  - Atrakcje z przewodnika: dodawanie do dni, kolejność, przenoszenie, „zrobione”, własne punkty. „Rozłóż automatycznie”
+    (`autoPlan`): priorytet z przewodnika + najbliższy sąsiad (0,8 km kary za pozycję), limit godzin dnia, wycieczka za miasto
+    tylko na pełny dzień przy pobycie ≥ 3 dni.
+  - Koszty: osoby, bagaż, wybór hotelu z ofert (lub „we własnym zakresie”), własne pozycje (na osobę / za grupę), CO₂.
+  - Lista przed wyjazdem (`checklist`): dokumenty wg kraju, EKUZ, ubezpieczenie, rezerwacje, odprawa online, bagaż, pakowanie
+    wg pogody, przejściówka, waluta, roaming, numer alarmowy.
+  - Eksport `.ics` (`web/src/lib/ics.ts`: loty w UTC wg strefy lotniska, przypomnienia 24 h i 3 h, nocleg, dni planu), druk/PDF
+    (jasne kolory w `@media print`), udostępnianie: plan skompresowany (deflate-raw, base64url) w `?planer#p=…` — po `#`,
+    więc nie trafia na serwer; odbiorca może zapisać go u siebie.
+
+## 13d. Co warto zobaczyć (podstrona `?zobacz`, strony SEO `zobacz/<kod>.html`)
+
+- Treść: `shared/sights/*.ts` — 177 przewodników, ok. 950 miejsc, pisane ręcznie po polsku (rodzaj, czas zwiedzania, opis,
+  wskazówka, tytuł artykułu Wikipedii). Lotniska tego samego miasta: `ALIASES`; nazwy regionów: `titles.ts`.
+- `node scripts/build-sights.mjs [plik danych]` dokłada z Wikipedii położenie, link (polski artykuł, jeśli jest) i zdjęcie
+  z Wikimedia Commons z autorem i licencją → `shared/sights/wiki.json` (zapis skrócony, rozwijany w `types.ts → expandWiki`).
+  Skrypt sprawdza, czy artykuł istnieje i czy miejsce leży ≤ 160 km od lotniska (wycieczki ≤ 300 km). Uruchamiać po zmianie treści.
+- Na stronie: osobne pliki JS (opisy ok. 70 KB, dane Wikipedii ok. 75 KB po kompresji), ładowane dopiero na tych podstronach
+  i przy rozwinięciu okazji („Co warto zobaczyć” w szczegółach). Szkic położenia miejsc (SVG), pogoda w ciągu roku,
+  dokumenty, waluta, poziom cen. Eksport tworzy `zobacz.html` i `zobacz/<kod>.html` (ItemList + TouristAttraction) w sitemap.
+
+## 13e. Dodatki w okazji, PWA, poprawki
+
+- W szczegółach okazji (`DealExtras.tsx`): prognoza na dni pobytu (≤ 14 dni), święta w kraju docelowym, dokumenty/MSZ
+  (`shared/travel-info.ts`, stan 11.2026), CO₂ (ok. 90 g/pkm + 8% objazdu), „Co warto zobaczyć”, „Zaplanuj ten wyjazd”, „Do kalendarza”.
+- PWA: `manifest.webmanifest`, ikony (`node web/scripts/build-icons.mjs`), `sw.js` — HTML i dane najpierw z sieci (offline:
+  ostatnia wersja), pliki z hashem i zdjęcia Wikimedia z pamięci podręcznej.
+- Mapa „Z lotniska do miasta”: MapLibre ładuje się dopiero po pierwszej interakcji (ruch myszy, dotyk, przewinięcie, klawisz);
+  wcześniej lekki szkic SVG (`TransferSketch.tsx`). Blokada wątku przy wczytaniu (CPU ×4): ok. 800 ms → ok. 135 ms.
+- Współrzędne lotnisk z `AIRPORT_FIX` stosowane globalnie w `getAirports` (BEM miało u dostawcy długość w Algierii — psuło
+  mapę i klimat; klimat BEM przeliczony).
+- Nawigacja między częściami serwisu: `SiteHeader.tsx`.
 
 ## 14. Ograniczenia i rozwiązywanie problemów
 

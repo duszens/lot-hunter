@@ -2,6 +2,8 @@
 
 # moduły JS (wątek mapy MapLibre: maplibre-gl-worker-*.mjs) — przeglądarka wymaga typu JavaScript
 AddType text/javascript .mjs
+# aplikacja instalowalna (PWA)
+AddType application/manifest+json .webmanifest
 
 # kompresja (plik z cenami ~1,7 MB → ~0,3 MB)
 <IfModule mod_deflate.c>
@@ -19,7 +21,7 @@ AddType text/javascript .mjs
   Header always set Permissions-Policy "camera=(), microphone=(), payment=(), usb=()"
 
   # dane i strona główna: zawsze sprawdzaj, czy jest nowsza wersja
-  <FilesMatch "\.(html|json)$">
+  <FilesMatch "(\.(html|json|webmanifest)|^sw\.js)$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
   # pliki z hashem w nazwie nigdy się nie zmieniają

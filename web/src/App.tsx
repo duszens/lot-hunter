@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Dices, Map as MapIcon, PlaneLanding, RefreshCw, Table2, X } from 'lucide-react';
+import { Dices, Landmark, Map as MapIcon, PlaneLanding, RefreshCw, Route, Table2, X } from 'lucide-react';
 import {
   SORT_KEYS,
   STATIC,
@@ -22,6 +22,7 @@ import { ago, monthIn, num } from './lib/format';
 import { Filters, Segmented } from './components/Filters';
 import { DealRow, dealDomId } from './components/DealRow';
 import { RouteMap } from './components/RouteMap';
+import { NAV } from './components/SiteHeader';
 
 const DEFAULTS: F = {
   origins: ['KTW', 'KRK'],
@@ -320,13 +321,19 @@ export default function App() {
             ]}
           />
 
-          <a
-            href="?lotniska"
-            className="hidden shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[15px] font-semibold text-ink-2 hover:text-ink md:inline-flex"
-          >
-            <PlaneLanding size={15} aria-hidden="true" />
-            Z lotniska do miasta
-          </a>
+          <nav className="flex items-center gap-0.5 text-[15px]" aria-label="Części serwisu">
+            {NAV.filter((n) => n.id !== 'deals').map(({ id, href, label, Icon }) => (
+              <a
+                key={id}
+                href={href}
+                title={label}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 font-semibold text-ink-2 hover:text-ink"
+              >
+                <Icon size={16} aria-hidden="true" />
+                <span className="sr-only xl:not-sr-only">{label}</span>
+              </a>
+            ))}
+          </nav>
           <div className="ml-auto flex items-center gap-3">
             <p className="hidden text-right text-[13px] leading-tight text-muted md:block" aria-live="polite">
               {scanning ? (
@@ -644,7 +651,15 @@ export default function App() {
           )}
 
           <footer className="space-y-3 px-4 py-8 text-[13px] leading-relaxed text-muted sm:px-5">
-            <p>
+            <p className="flex flex-col gap-1.5">
+              <a href="?planer" className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-cyan hover:underline">
+                <Route size={15} aria-hidden="true" />
+                Planer podróży: terminy, plan dnia po dniu, koszty i lista rzeczy
+              </a>
+              <a href="?zobacz" className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-cyan hover:underline">
+                <Landmark size={15} aria-hidden="true" />
+                Co warto zobaczyć: przewodniki po kierunkach
+              </a>
               <a href="?lotniska" className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-cyan hover:underline">
                 <PlaneLanding size={15} aria-hidden="true" />
                 Z lotniska do miasta: dojazdy, czas i ceny biletów

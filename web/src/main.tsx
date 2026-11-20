@@ -5,19 +5,28 @@ import '@fontsource-variable/azeret-mono';
 import './index.css';
 import App from './App';
 
-// podstrona „Z lotniska do miasta” (?lotniska, ?lotnisko=BGY) — z mapą ulic, ładowana osobno
+// podstrony ładowane osobno: „Z lotniska do miasta” (mapa ulic), planer podróży, przewodniki „Co warto zobaczyć”
 const AirportPage = lazy(() => import('./components/AirportPage'));
+const PlannerPage = lazy(() => import('./components/PlannerPage'));
+const SightsPage = lazy(() => import('./components/SightsPage'));
 const params = new URLSearchParams(location.search);
-const airportView = params.has('lotniska') || params.has('lotnisko');
+const Page = params.has('lotniska') || params.has('lotnisko') ? AirportPage : params.has('planer') ? PlannerPage : params.has('zobacz') ? SightsPage : null;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {airportView ? (
+    {Page ? (
       <Suspense fallback={<div className="min-h-dvh bg-bg" />}>
-        <AirportPage />
+        <Page />
       </Suspense>
     ) : (
       <App />
     )}
   </StrictMode>,
 );
+
+// aplikacja instalowalna (PWA): pamięć podręczna strony i danych do pracy przy słabym zasięgu
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  addEventListener('load', () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
+  });
+}

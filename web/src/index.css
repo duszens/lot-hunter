@@ -202,3 +202,32 @@ option {
 .lh-label-airport {
   border-color: var(--cyan-dim);
 }
+
+/* druk planu podróży: jasne kolory, bez cieni i przyklejonych elementów */
+@media print {
+  :root {
+    --bg: #fff;
+    --panel: #fff;
+    --panel-2: #f2f4f6;
+    --panel-3: #e8ecef;
+    --line: #c9d1d8;
+    --line-2: #b5bfc8;
+    --ink: #000;
+    --ink-2: #222;
+    --muted: #555;
+    --cyan: #0b6a80;
+    --cyan-dim: #8fb9c4;
+    --magenta: #a3247f;
+    --green: #1b7a45;
+    --amber: #9a5b00;
+    color-scheme: light;
+  }
+  html,
+  body {
+    background: #fff;
+    font-size: 13px;
+  }
+  .lg\:sticky {
+    position: static !important;
+  }
+}

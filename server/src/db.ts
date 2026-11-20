@@ -1,3 +1,4 @@
+import { AIRPORT_FIX } from '../../shared/airport-transfers.ts';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -99,7 +100,17 @@ export function getAirports(): Map<string, Airport> {
   return new Map(
     rows.map((r) => [
       r.code,
-      { code: r.code, name: r.name, city: cityPl(r.code, r.city), country: r.country, countryCode: r.country_code, lat: r.lat, lon: r.lon, tz: r.tz },
+      {
+        code: r.code,
+        name: r.name,
+        city: cityPl(r.code, r.city),
+        country: r.country,
+        countryCode: r.country_code,
+        // błędne współrzędne u dostawcy (np. BEM z dodatnią długością — w Algierii) poprawiamy ręcznie
+        lat: AIRPORT_FIX[r.code]?.[0] ?? r.lat,
+        lon: AIRPORT_FIX[r.code]?.[1] ?? r.lon,
+        tz: r.tz,
+      },
     ]),
   );
 }

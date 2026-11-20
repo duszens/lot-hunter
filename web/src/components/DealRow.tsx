@@ -20,6 +20,7 @@ import { shareSlug } from '../../../shared/share';
 import { dayShort, flagEmoji, money, nightsLabel, pct, tierLabel, time } from '../lib/format';
 import { diffDays } from '../../../shared/dates';
 import { PriceChart } from './PriceChart';
+import { DealExtras } from './DealExtras';
 
 /** Link do podstrony „Z lotniska do miasta” (opcjonalnie z trasą do hotelu). */
 export const airportLink = (code: string, hotel?: { name: string; lat: number | null; lon: number | null }) => {
@@ -699,6 +700,7 @@ export function DealRow({
           </div>
 
           <DealFacts deal={d} />
+          <DealExtras deal={d} />
 
           <div className="grid gap-5 sm:grid-cols-2">
             {err && <p className="text-sm text-muted">Nie udało się wczytać kalendarza cen: {err}</p>}

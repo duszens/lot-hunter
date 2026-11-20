@@ -30,6 +30,14 @@ export interface Filters {
   /** Budżet na osobę: wszystko w cenie (zł). */
   budget: number | null;
   sort: SortKey;
+  /** Planer: dowolny zakres dat wylotu (YYYY-MM-DD) — zastępuje miesiąc. */
+  from?: string;
+  to?: string;
+  /** Planer: ile terminów na trasę i łącznie. */
+  perRoute?: number;
+  limit?: number;
+  /** Planer: wszystkie terminy, nie tylko rozłożone w czasie. */
+  allDates?: boolean;
 }
 
 const monthRange = (month: string) => {
@@ -59,7 +67,7 @@ export function toQuery(f: Filters, origins: string[], trip?: TripSettings): Dea
     tripType: f.tripType,
     minNights,
     maxNights: Math.max(minNights, Math.min(30, Math.round(f.maxNights))),
-    ...monthRange(f.month),
+    ...(f.from || f.to ? { dateFrom: f.from || undefined, dateTo: f.to || undefined } : monthRange(f.month)),
     maxPrice: f.maxPrice || undefined,
     countries: f.countries.length ? f.countries : undefined,
     dest: f.dest || undefined,
@@ -73,9 +81,10 @@ export function toQuery(f: Filters, origins: string[], trip?: TripSettings): Dea
     minSea: f.minSea ?? undefined,
     minDaylight: f.minDaylight ?? undefined,
     budget: f.budget ?? undefined,
-    perRoute: 3,
+    perRoute: f.perRoute ?? 3,
     sort: f.sort,
-    limit: 120,
+    limit: f.limit ?? 120,
+    allDates: f.allDates,
     trip,
   };
   if (!period || f.tripType === 'oneway') return base;

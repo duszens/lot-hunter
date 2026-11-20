@@ -34,7 +34,7 @@ export interface Airport {
   tz?: string | null;
 }
 
-export type AirportRef = Pick<Airport, 'code' | 'name' | 'city' | 'country' | 'countryCode'>;
+export type AirportRef = Pick<Airport, 'code' | 'name' | 'city' | 'country' | 'countryCode' | 'tz'>;
 
 /** Najtańszy lot danego dnia na trasie. */
 export interface Fare {
@@ -115,6 +115,8 @@ export interface DealQuery {
   trip?: TripSettings;
   minDiscount: number; // 0..1
   perRoute: number;
+  /** Planer: wszystkie terminy (bez rozkładania wybranych okazji co najmniej tydzień od siebie). */
+  allDates?: boolean;
   sort: SortKey;
   limit: number;
 }
@@ -238,7 +240,7 @@ const haversine = (a: Airport, b: Airport) => {
 
 const ref = (a: Airport | undefined, code: string): AirportRef =>
   a
-    ? { code: a.code, name: a.name, city: a.city, country: a.country, countryCode: a.countryCode }
+    ? { code: a.code, name: a.name, city: a.city, country: a.country, countryCode: a.countryCode, tz: a.tz ?? null }
     : { code, name: code, city: code, country: '', countryCode: '' };
 
 /** Składa kalendarze z listy lotów: tylko przyszłe daty, najtańszy lot na dzień. */
@@ -569,7 +571,7 @@ export function findDeals(data: Dataset, q: DealQuery, today: string): { deals: 
     const picked: Deal[] = [];
     for (const x of good) {
       if (picked.length >= q.perRoute) break;
-      if (picked.some((p) => Math.abs(diffDays(p.outbound.date, x.outbound.date)) < 6)) continue;
+      if (!q.allDates && picked.some((p) => Math.abs(diffDays(p.outbound.date, x.outbound.date)) < 6)) continue;
       if (q.budget) {
         // budżet obejmuje wszystko: bez ceny noclegu nie da się go sprawdzić
         enrich(x);

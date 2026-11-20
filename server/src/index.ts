@@ -61,7 +61,8 @@ app.get('/api/deals', async (req) => {
         }
       : undefined,
     minDiscount: int(q.minDiscount, 25, -100, 90) / 100,
-    perRoute: int(q.perRoute, 3, 1, 20),
+    perRoute: int(q.perRoute, 3, 1, 400),
+    allDates: q.allDates === '1',
     minSea: q.minSea != null && q.minSea !== '' ? int(q.minSea, 0, 0, 35) : undefined,
     minDaylight: q.minDaylight != null && q.minDaylight !== '' ? int(q.minDaylight, 0, 0, 24) : undefined,
     budget: q.budget ? int(q.budget, 0, 0, 100000) || undefined : undefined,

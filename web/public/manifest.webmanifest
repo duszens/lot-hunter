@@ -1,0 +1,20 @@
+{
+  "name": "Lot Hunter — okazje lotnicze z Katowic i Krakowa",
+  "short_name": "Lot Hunter",
+  "description": "Loty wyraźnie tańsze niż zwykle, z hotelami, pogodą, planerem podróży i przewodnikami po kierunkach.",
+  "lang": "pl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e151c",
+  "theme_color": "#0e151c",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Planer podróży", "url": "./?planer", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Co warto zobaczyć", "url": "./?zobacz", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ]
+}

@@ -53,9 +53,29 @@ const gmaps = (from: { lat: number; lon: number }, to: { lat: number; lon: numbe
   `https://www.google.com/maps/dir/?api=1&origin=${from.lat},${from.lon}&destination=${to.lat},${to.lon}&travelmode=${mode}`;
 
 import type { Place } from './TransferMap';
+import { TransferSketch } from './TransferSketch';
+import { SiteHeader } from './SiteHeader';
 
 // mapa (MapLibre, ok. 1 MB) ładuje się osobno — lista dojazdów pokazuje się od razu
 const TransferMap = lazy(() => import('./TransferMap'));
+
+/**
+ * Mapa ulic dopiero po pierwszej interakcji (ruch myszy, dotknięcie, przewinięcie, klawisz) albo kliknięciu szkicu.
+ * Do tego czasu lekki szkic SVG — strona jest od razu responsywna (MapLibre blokował wątek ok. 3 s na telefonie).
+ */
+function useInteracted() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (on) return;
+    const go = () => setOn(true);
+    const evs = ['pointermove', 'pointerdown', 'keydown', 'scroll', 'touchstart', 'wheel'] as const;
+    for (const e of evs) addEventListener(e, go, { once: true, passive: true });
+    return () => {
+      for (const e of evs) removeEventListener(e, go);
+    };
+  }, [on]);
+  return [on, () => setOn(true)] as const;
+}
 
 /** Ostatni odcinek: od przystanku do hotelu (pieszo do 1,5 km, dalej komunikacja miejska lub taksówka). */
 function lastMile(o: TransferOption, hotel: Place, countryCode: string) {
@@ -96,22 +116,7 @@ export default function AirportPage() {
 
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-[1100] border-b border-line bg-bg/90 backdrop-blur">
-        <div className="flex h-14 items-center gap-4 px-4 sm:px-5">
-          <a href={import.meta.env.BASE_URL} className="flex shrink-0 items-center gap-2.5 text-ink" aria-label="Lot Hunter, strona główna">
-            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-7" />
-            <span className="hidden text-[19px] font-extrabold tracking-tight sm:inline">Lot Hunter</span>
-          </a>
-          <nav className="flex items-center gap-1 text-[15px]" aria-label="Nawigacja">
-            <a href={import.meta.env.BASE_URL} className="rounded-lg px-2.5 py-1.5 font-semibold text-ink-2 hover:text-ink">
-              Okazje
-            </a>
-            <a href="?lotniska" className="rounded-lg bg-panel-2 px-2.5 py-1.5 font-semibold text-ink" aria-current="page">
-              Z lotniska do miasta
-            </a>
-          </nav>
-        </div>
-      </header>
+      <SiteHeader current="airports" />
       {error && (
         <p className="m-5 rounded-lg border border-amber/40 bg-amber/10 p-4 text-ink" role="alert">
           Nie udało się wczytać danych: {error}
@@ -231,6 +236,7 @@ function AirportDetail({ code, meta }: { code: string; meta: Meta | null }) {
   }, [hotels, urlHotel]);
   const [hotel, setHotel] = useState<Place | null>(urlHotel);
   const [optIdx, setOptIdx] = useState(0);
+  const [mapOn, showMap] = useInteracted();
 
   const rows = useMemo(() => {
     if (!t || !ap) return [];
@@ -274,6 +280,17 @@ function AirportDetail({ code, meta }: { code: string; meta: Meta | null }) {
     );
   }
   const dest = hotel ?? t.center;
+  const sketch = (
+    <TransferSketch
+      airport={{ name: ap.name, lat: ap.lat, lon: ap.lon }}
+      center={t.center}
+      rows={rows}
+      selected={optIdx}
+      hotel={hotel}
+      hotels={hotelPlaces}
+      onActivate={showMap}
+    />
+  );
 
   return (
     <main className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(26rem,34rem)]">
@@ -288,7 +305,10 @@ function AirportDetail({ code, meta }: { code: string; meta: Meta | null }) {
           Lotnisko {ap.name} → {hotel ? hotel.name : t.center.name}
         </p>
         <div className="mt-3 h-[min(90vw,26rem)] w-full overflow-hidden rounded-xl border border-line lg:h-auto lg:min-h-0 lg:flex-1">
-          <Suspense fallback={<div className="size-full animate-pulse bg-panel" />}>
+          {!mapOn ? (
+            sketch
+          ) : (
+          <Suspense fallback={sketch}>
           <TransferMap
             airport={{ name: ap.name, lat: ap.lat, lon: ap.lon }}
             center={t.center}
@@ -300,6 +320,7 @@ function AirportDetail({ code, meta }: { code: string; meta: Meta | null }) {
             onHotel={setHotel}
           />
           </Suspense>
+          )}
         </div>
         <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-muted" aria-label="Legenda mapy">
           <li className="flex items-center gap-1.5">

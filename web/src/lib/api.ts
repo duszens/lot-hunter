@@ -50,6 +50,8 @@ export function dealsParams(q: DealQuery) {
   if (q.budget) p.set('budget', String(q.budget));
   p.set('minDiscount', String(Math.round(q.minDiscount * 100)));
   p.set('perRoute', String(q.perRoute));
+  if (q.allDates) p.set('allDates', '1');
+  p.set('limit', String(q.limit));
   p.set('sort', q.sort);
   if (q.trip) {
     p.set('people', String(q.trip.people));

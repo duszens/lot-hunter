@@ -10,6 +10,8 @@ import { resolve } from 'node:path';
 import { transferOptions, TRANSFERS_ASOF, type TransferOption } from '../../shared/airport-transfers.ts';
 import type { Dataset } from '../../shared/engine.ts';
 import type { GeoAirport, Meta } from '../../shared/static-data.ts';
+import { ALIASES, GUIDE_TITLES, GUIDES, KIND_LABEL, type CityGuide } from '../../shared/sights/index.ts';
+import { wikiInfo } from '../../shared/sights/wiki.ts';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const zl = (n: number) => `${Math.round(n).toLocaleString('pl-PL')} zł`;
@@ -35,7 +37,11 @@ const CSS = `
 :root{color-scheme:dark;--bg:#0e151c;--panel:#131d26;--panel2:#1a2631;--line:#24323f;--ink:#e4ecf1;--ink2:#a9b8c4;--muted:#7d8f9d;--cyan:#5ad2e6;--green:#63db95}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 a{color:var(--cyan)}header{border-bottom:1px solid var(--line);padding:12px 16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-header a{color:var(--ink2);text-decoration:none;font-weight:600}header a.brand{color:var(--ink);font-weight:800;font-size:19px}
+header a{color:var(--ink2);text-decoration:none;font-weight:600}
+.sights{list-style:none;padding:0;margin:0;display:grid;gap:14px}.sights li{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden;display:grid;grid-template-columns:180px 1fr}
+.sights img{width:100%;height:100%;object-fit:cover;display:block;min-height:120px}.sights .b{padding:12px 14px}.sights h2{font-size:19px;margin:2px 0 4px}
+.k{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.tip{color:var(--ink2);font-size:14px}.cr{font-size:11px;color:var(--muted)}
+@media(max-width:600px){.sights li{grid-template-columns:1fr}.sights img{aspect-ratio:16/9;height:auto}}header a.brand{color:var(--ink);font-weight:800;font-size:19px}
 main{max-width:860px;margin:0 auto;padding:20px 16px 48px}h1{font-size:28px;line-height:1.2;margin:8px 0 6px}
 .lead{color:var(--ink2);margin:0 0 18px}.opts{list-style:none;padding:0;margin:0;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 .opts li{display:flex;justify-content:space-between;gap:12px;padding:12px 14px;border-top:1px solid var(--line)}.opts li:first-child{border-top:0}
@@ -68,7 +74,7 @@ function page(opts: { title: string; description: string; canonical: string; bod
 ${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd).replace(/</g, '\\u003c')}</script>` : ''}
 </head>
 <body>
-<header><a class="brand" href="${up}">Lot Hunter</a><a href="${up}">Okazje lotnicze</a><a href="${up}lotniska.html">Z lotniska do miasta</a></header>
+<header><a class="brand" href="${up}">Lot Hunter</a><a href="${up}">Okazje lotnicze</a><a href="${up}?planer">Planer podróży</a><a href="${up}zobacz.html">Co zobaczyć</a><a href="${up}lotniska.html">Z lotniska do miasta</a></header>
 <main>
 ${opts.body}
 </main>
@@ -182,6 +188,8 @@ Taksówka bez stałej stawki to szacunek z odległości i poziomu cen w kraju. K
     }),
   );
 
+  urls.push(...writeGuidePages(outRoot, site, [...seen.values()], data, homeOrigins));
+
   const today = new Date().toISOString().slice(0, 10);
   writeFileSync(
     resolve(outRoot, 'sitemap.xml'),
@@ -195,4 +203,109 @@ Taksówka bez stałej stawki to szacunek z odległości i poziomu cen w kraju. K
     `User-agent: *\nAllow: /\nDisallow: /data/\n\nSitemap: ${site}/sitemap.xml\n`,
   );
   return airports.length;
+}
+
+const img500 = (url?: string) => (url && url.includes('/thumb/') ? url.replace(/\/\d+px-/, '/500px-') : url);
+const hours = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : h >= 7 ? 'cały dzień' : `${String(h).replace('.', ',')} h`);
+
+/**
+ * Przewodniki „Co warto zobaczyć”: zobacz/<kod>.html dla każdego kierunku z przewodnikiem i zobacz.html (lista).
+ * Treść jak na stronie aplikacji (?zobacz=BCN), w zwykłym HTML dla wyszukiwarek, z danymi strukturalnymi.
+ */
+function writeGuidePages(outRoot: string, site: string, dests: GeoAirport[], data: Dataset, homes: string[]): string[] {
+  mkdirSync(resolve(outRoot, 'zobacz'), { recursive: true });
+  const urls: string[] = [];
+  const done: { g: CityGuide; a: GeoAirport }[] = [];
+  for (const g of Object.values(GUIDES)) {
+    const a = dests.find((d) => d.code === g.code) ?? dests.find((d) => ALIASES[d.code] === g.code);
+    if (!a) continue;
+    const city = GUIDE_TITLES[g.code] ?? a.city;
+    done.push({ g, a });
+    const slug = g.code.toLowerCase();
+    const url = `${site}/zobacz/${slug}.html`;
+    urls.push(url);
+    const flight = cheapestFlight(data, a.code, homes);
+    const w = wikiInfo(g.code);
+    const title = `Co warto zobaczyć: ${city} — ${g.sights.length} atrakcji, plan zwiedzania | Lot Hunter`;
+    const description = `${g.intro} Najważniejsze: ${g.sights
+      .slice(0, 5)
+      .map((s) => s.name)
+      .join(', ')}.`;
+    const items = g.sights
+      .map((s, i) => {
+        const sw = wikiInfo(`${g.code}/${s.id}`);
+        return `<li id="${s.id}">${sw?.img ? `<img src="${esc(img500(sw.img)!)}" alt="${esc(s.name)}" loading="lazy" width="500" height="333">` : '<span></span>'}
+<div class="b"><span class="k">${i + 1}. ${esc(KIND_LABEL[s.kind])} · ${hours(s.hours)}</span><h2>${esc(s.name)}</h2><p>${esc(s.text)}</p>${s.tip ? `<p class="tip">💡 ${esc(s.tip)}</p>` : ''}
+<p class="cr">${sw?.url ? `<a href="${esc(sw.url)}">Wikipedia</a>` : ''}${sw?.lat != null ? ` · <a href="https://www.google.com/maps/search/?api=1&amp;query=${sw.lat},${sw.lon}">mapa</a>` : ''}${sw?.img ? ` · fot. <a href="${esc(sw.file ?? '')}">${esc(sw.author ?? '')}</a>${sw.license ? `, ${esc(sw.license)}` : ''}` : ''}</p></div></li>`;
+      })
+      .join('\n');
+    const body = `
+<p class="note"><a href="../zobacz.html">Co warto zobaczyć</a> › ${esc(a.country)}</p>
+<h1>Co warto zobaczyć: ${esc(city)}</h1>
+<p class="lead">${esc(g.intro)}</p>
+<div class="cta">
+<a class="btn primary" href="../?planer&amp;cel=${a.code}">Zaplanuj wyjazd</a>
+<a class="btn ghost" href="../?zobacz=${a.code}">Wersja interaktywna z mapą</a>
+</div>
+${flight ? `<p>Loty (${esc(city)}): od <b>${zl(flight.price)}</b> w jedną stronę z ${FROM[flight.from] ?? flight.from}. <a href="../?cel=${a.code}">Zobacz okazje</a>.</p>` : ''}
+<ol class="sights">
+${items}
+</ol>
+<p class="note">Opisy: Lot Hunter. Zdjęcia: Wikimedia Commons (autor i licencja przy zdjęciu)${w?.img ? `; zdjęcie miasta: <a href="${esc(w.file ?? '')}">${esc(w.author ?? '')}</a>` : ''}. Godziny otwarcia i ceny sprawdź przed wyjazdem.</p>`;
+    const jsonLd = [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'ItemList',
+        name: `Co warto zobaczyć: ${city}`,
+        itemListElement: g.sights.map((s, i) => ({
+          '@type': 'ListItem',
+          position: i + 1,
+          item: {
+            '@type': 'TouristAttraction',
+            name: s.name,
+            description: s.text,
+            ...(wikiInfo(`${g.code}/${s.id}`)?.lat != null
+              ? { geo: { '@type': 'GeoCoordinates', latitude: wikiInfo(`${g.code}/${s.id}`)!.lat, longitude: wikiInfo(`${g.code}/${s.id}`)!.lon } }
+              : {}),
+          },
+        })),
+      },
+      {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Co warto zobaczyć', item: `${site}/zobacz.html` },
+          { '@type': 'ListItem', position: 2, name: a.city, item: url },
+        ],
+      },
+    ];
+    writeFileSync(resolve(outRoot, 'zobacz', `${slug}.html`), page({ title, description: description.slice(0, 300), canonical: url, body, depth: 1, jsonLd }));
+  }
+
+  done.sort((x, y) => x.a.country.localeCompare(y.a.country, 'pl') || x.a.city.localeCompare(y.a.city, 'pl'));
+  const byCountry = new Map<string, typeof done>();
+  for (const x of done) byCountry.set(x.a.country, [...(byCountry.get(x.a.country) ?? []), x]);
+  const list = [...byCountry.entries()]
+    .map(
+      ([country, xs]) =>
+        `<ul><h2>${esc(country)}</h2>${xs
+          .map(({ g, a }) => `<li><a href="zobacz/${g.code.toLowerCase()}.html">${esc(GUIDE_TITLES[g.code] ?? a.city)}</a> <span>${esc(g.sights.slice(0, 2).map((s) => s.name).join(', '))}</span></li>`)
+          .join('')}</ul>`,
+    )
+    .join('\n');
+  writeFileSync(
+    resolve(outRoot, 'zobacz.html'),
+    page({
+      title: `Co warto zobaczyć — przewodniki po ${done.length} miastach | Lot Hunter`,
+      description: `Krótkie przewodniki po ${done.length} kierunkach lotów z Katowic i Krakowa: najciekawsze miejsca, ile czasu zarezerwować i praktyczne wskazówki.`,
+      canonical: `${site}/zobacz.html`,
+      depth: 0,
+      body: `<h1>Co warto zobaczyć</h1>
+<p class="lead">Najciekawsze miejsca w ${done.length} miastach, do których latamy z Katowic i Krakowa — z opisem, czasem zwiedzania i wskazówkami.
+<a href="./?zobacz">Wersja z wyszukiwarką i zdjęciami</a>.</p>
+<div class="grid">${list}</div>`,
+    }),
+  );
+  urls.push(`${site}/zobacz.html`);
+  return urls;
 }
