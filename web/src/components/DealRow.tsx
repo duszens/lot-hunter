@@ -21,6 +21,7 @@ import { dayShort, flagEmoji, money, nightsLabel, pct, tierLabel, time } from '.
 import { diffDays } from '../../../shared/dates';
 import { PriceChart } from './PriceChart';
 import { DealExtras } from './DealExtras';
+import { RouteMatrix } from './RouteMatrix';
 
 /** Link do podstrony „Z lotniska do miasta” (opcjonalnie z trasą do hotelu). */
 export const airportLink = (code: string, hotel?: { name: string; lat: number | null; lon: number | null }) => {
@@ -721,6 +722,7 @@ export function DealRow({
                     selected={d.inbound.date}
                   />
                 )}
+                {d.inbound && d.nights != null && <RouteMatrix cal={cal} outDate={d.outbound.date} nights={d.nights} />}
               </>
             )}
           </div>

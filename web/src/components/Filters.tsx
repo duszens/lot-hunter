@@ -123,7 +123,7 @@ export function Filters({
           />
         </Field>
 
-        {roundTrip && !value.period && (
+        {roundTrip && !value.period && !value.out && (
           <Field label="Liczba nocy">
             <div className="flex items-center gap-1.5">
               <select
@@ -163,8 +163,19 @@ export function Filters({
 
         {!value.period && (
         <Field label="Kiedy">
-          <select className={selectCls} value={value.month} onChange={(e) => set('month', e.target.value)}>
+          <select
+            className={selectCls}
+            value={value.out ? 'custom' : value.month}
+            onChange={(e) => {
+              if (e.target.value === 'custom') {
+                const d = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
+                const b = new Date(Date.now() + 17 * 864e5).toISOString().slice(0, 10);
+                onChange({ ...value, month: '', out: d, back: value.tripType === 'oneway' ? '' : b, flex: 1, sort: 'full' });
+              } else onChange({ ...value, month: e.target.value, out: '', back: '', flex: 0, sort: value.sort === 'full' && value.out ? 'score' : value.sort });
+            }}
+          >
             <option value="">dowolny termin</option>
+            <option value="custom">moje daty…</option>
             {months.map((m) => (
               <option key={m} value={m}>
                 {monthLabel(m)}
@@ -174,7 +185,40 @@ export function Filters({
         </Field>
         )}
 
-        {!value.period && (
+        {value.out && !value.period && (
+          <Field label={roundTrip ? 'Wylot i powrót' : 'Wylot'}>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                type="date"
+                aria-label="Dzień wylotu"
+                value={value.out}
+                onChange={(e) => e.target.value && onChange({ ...value, out: e.target.value, back: value.back && value.back <= e.target.value ? '' : value.back })}
+                className={`${selectCls} w-[9.5rem]`}
+              />
+              {roundTrip && (
+                <>
+                  <span className="text-muted">–</span>
+                  <input
+                    type="date"
+                    aria-label="Dzień powrotu"
+                    min={value.out}
+                    value={value.back ?? ''}
+                    onChange={(e) => set('back', e.target.value)}
+                    className={`${selectCls} w-[9.5rem]`}
+                  />
+                </>
+              )}
+              <select className={selectCls} aria-label="Elastyczność dat" value={value.flex ?? 0} onChange={(e) => set('flex', Number(e.target.value))}>
+                <option value={0}>dokładnie</option>
+                <option value={1}>± 1 dzień</option>
+                <option value={2}>± 2 dni</option>
+                <option value={3}>± 3 dni</option>
+              </select>
+            </div>
+          </Field>
+        )}
+
+        {!value.period && !value.out && (
         <label className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-line bg-panel-2 px-3 text-[15px] font-semibold text-ink-2 hover:border-line-2 has-[:checked]:border-cyan-dim has-[:checked]:text-ink">
           <input
             type="checkbox"

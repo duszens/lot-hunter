@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Dices, Landmark, Map as MapIcon, PlaneLanding, RefreshCw, Route, Table2, X } from 'lucide-react';
 import {
   SORT_KEYS,
@@ -23,6 +23,8 @@ import { Filters, Segmented } from './components/Filters';
 import { DealRow, dealDomId } from './components/DealRow';
 import { RouteMap } from './components/RouteMap';
 import { NAV } from './components/SiteHeader';
+import { WatchBar } from './components/WatchBar';
+import { CompareDock } from './components/Compare';
 
 const DEFAULTS: F = {
   origins: ['KTW', 'KRK'],
@@ -31,6 +33,9 @@ const DEFAULTS: F = {
   maxNights: 7,
   month: '',
   period: '',
+  out: '',
+  back: '',
+  flex: 0,
   countries: [],
   dest: '',
   maxPrice: null,
@@ -59,6 +64,9 @@ function readUrl(): F {
     maxNights: n('do', DEFAULTS.maxNights),
     month: p.get('m') ?? '',
     period: p.get('okres') ?? '',
+    out: p.get('wylot') ?? '',
+    back: p.get('powrot') ?? '',
+    flex: n('flex', 0),
     countries: p.get('kraj')?.split(',').filter(Boolean) ?? [],
     dest: p.get('cel') ?? '',
     maxPrice: p.has('max') ? n('max', 0) || null : null,
@@ -83,6 +91,9 @@ function writeUrl(f: F, view: View) {
   if (f.maxNights !== DEFAULTS.maxNights) p.set('do', String(f.maxNights));
   if (f.month) p.set('m', f.month);
   if (f.period) p.set('okres', f.period);
+  if (f.out) p.set('wylot', f.out);
+  if (f.back) p.set('powrot', f.back);
+  if (f.flex) p.set('flex', String(f.flex));
   if (f.countries.length) p.set('kraj', f.countries.join(','));
   if (f.dest) p.set('cel', f.dest);
   if (f.maxLeave != null) p.set('urlop', String(f.maxLeave));
@@ -245,6 +256,18 @@ export default function App() {
   };
 
   const selected = useMemo(() => deals.find((d) => d.id === openId) ?? null, [deals, openId]);
+  // lista renderowana partiami (pierwsze 25, kolejne przy przewinięciu) — szybszy start na telefonie
+  const [shown, setShown] = useState(25);
+  const openIdx = openId ? deals.findIndex((d) => d.id === openId) : -1;
+  const moreRef = useRef<HTMLDivElement>(null);
+  useEffect(() => setShown(25), [deals]);
+  useEffect(() => {
+    const el = moreRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setShown((n) => n + 40), { rootMargin: '600px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [shown, deals]);
 
   const pickDest = (code: string) => {
     const best = deals.filter((d) => d.destination.code === code).sort((a, b) => b.score - a.score)[0];
@@ -500,23 +523,41 @@ export default function App() {
           </div>
 
           <div className="space-y-3 border-b border-line px-4 py-3 sm:px-5">
+            {STATIC && (
+              <WatchBar
+                filters={filters}
+                trip={settings}
+                onPick={(code) => {
+                  setFilters({ ...DEFAULTS, origins: filters.origins, dest: code, minDiscount: -100, minNights: 2, maxNights: 7, sort: 'price' });
+                  document.getElementById('list-title')?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth' });
+                }}
+              />
+            )}
             {filters.tripType !== 'oneway' && (
               <LongWeekends
                 periods={periods}
                 value={filters.period}
-                onChange={(id) => setFilters({ ...filters, period: id, month: '', sort: id ? 'price' : filters.sort === 'price' ? 'score' : filters.sort })}
+                onChange={(id) => setFilters({ ...filters, period: id, month: '', out: '', back: '', sort: id ? 'price' : filters.sort === 'price' ? 'score' : filters.sort })}
               />
             )}
             {/* panel od razu (bez czekania na dane) — lista pod nim nie przeskakuje */}
             <TripPanel prefs={prefs} onChange={setPrefs} origins={selOrigins.length ? selOrigins : (meta?.origins ?? [])} />
           </div>
 
-          {(filters.dest || activePeriod) && (
+          {(filters.dest || activePeriod || (filters.out && !activePeriod)) && (
             <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 text-[14px] sm:px-5">
               {activePeriod && (
                 <span className="text-ink-2">
                   {activePeriod.name}: wyloty {activePeriod.start.slice(8)}.{activePeriod.start.slice(5, 7)} lub dzień wcześniej, powrót
                   najpóźniej {activePeriod.end.slice(8)}.{activePeriod.end.slice(5, 7)}, wszystkie ceny (bez progu rabatu).
+                </span>
+              )}
+              {filters.out && !activePeriod && (
+                <span className="text-ink-2">
+                  Twój termin: wylot {filters.out.slice(8)}.{filters.out.slice(5, 7)}
+                  {filters.back && <>, powrót {filters.back.slice(8)}.{filters.back.slice(5, 7)}</>}
+                  {filters.flex ? ` (± ${filters.flex} ${filters.flex === 1 ? 'dzień' : 'dni'})` : ''} — wszystkie kierunki i ceny, jeden termin na
+                  kierunek.
                 </span>
               )}
               {filters.dest && (
@@ -636,7 +677,7 @@ export default function App() {
 
           {deals.length > 0 && (
             <ul className={`transition-opacity ${loading ? 'opacity-50' : ''}`}>
-              {deals.map((d) => (
+              {deals.slice(0, Math.max(shown, openIdx + 1)).map((d) => (
                 <DealRow
                   key={d.id}
                   deal={d}
@@ -648,6 +689,13 @@ export default function App() {
                 />
               ))}
             </ul>
+          )}
+          {deals.length > shown && (
+            <div ref={moreRef} className="px-4 py-4 text-center sm:px-5">
+              <button type="button" onClick={() => setShown(shown + 40)} className="rounded-lg border border-line-2 px-4 py-2 text-[14px] font-semibold text-ink-2 hover:border-cyan hover:text-ink">
+                Pokaż kolejne ({deals.length - shown})
+              </button>
+            </div>
           )}
 
           <footer className="space-y-3 px-4 py-8 text-[13px] leading-relaxed text-muted sm:px-5">
@@ -695,6 +743,7 @@ export default function App() {
           </footer>
         </section>
       </main>
+      <CompareDock />
     </div>
   );
 }

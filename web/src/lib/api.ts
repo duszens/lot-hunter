@@ -133,6 +133,18 @@ export const fetchRoute = (o: string, d: string, back?: string, backFrom?: strin
         json<RouteCalendar>(r),
       );
 
+/** Najtańszy wyjazd do każdego z obserwowanych kierunków (tylko wersja statyczna). */
+export async function fetchCheapest(codes: string[], f: Filters, trip: TripSettings | undefined) {
+  if (!STATIC || !codes.length) return {};
+  return call('cheapest', '', codes, f, trip);
+}
+
+/** Aktualna cena tych samych lotów (tylko wersja statyczna; null = lotów już nie ma w danych). */
+export async function fetchDealById(id: string, f: Filters, trip: TripSettings | undefined): Promise<Deal | null> {
+  if (!STATIC) return null;
+  return call('dealById', '', id, f, trip);
+}
+
 /** Hotele w mieście lotniska (z położeniem) — do trasy z lotniska do hotelu. */
 export async function fetchCityHotels(code: string): Promise<HotelInfo[]> {
   if (!STATIC) return [];

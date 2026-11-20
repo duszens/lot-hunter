@@ -580,6 +580,31 @@ Kod: `web/src/components/PlannerPage.tsx`, logika `web/src/lib/plans.ts`. Wszyst
   mapę i klimat; klimat BEM przeliczony).
 - Nawigacja między częściami serwisu: `SiteHeader.tsx`.
 
+## 13f. Obserwowane, własne daty, porównanie, siatka cen i inne (20.11.2026, druga partia)
+
+- **Obserwowane kierunki** (`web/src/lib/watch.ts`, `WatchBar.tsx`): gwiazdka „Obserwuj kierunek” w okazji i przewodniku;
+  na stronie głównej pasek z najtańszym wyjazdem tam i z powrotem (2–7 nocy) i zmianą ceny od poprzedniej wizyty
+  (`static-engine.ts → cheapest`). Zapis w `localStorage` — namiastka powiadomień bez serwera.
+- **„Moje daty”** (Kiedy → „moje daty…”, adres `?wylot=&powrot=&flex=`): wszystkie kierunki w danym terminie ± 0–3 dni,
+  wszystkie ceny, jeden termin na kierunek, sortowanie po koszcie całkowitym (`query.ts`).
+- **Porównanie** (`Compare.tsx`): do 3 wyjazdów (sessionStorage), tabela: koszt, nocleg, dni zwiedzania, urlop, pogoda, morze,
+  ceny na miejscu, dokument, CO₂, atrakcje.
+- **Siatka cen** w okazji (`RouteMatrix.tsx`): dzień wylotu × liczba nocy z kalendarzy trasy.
+- **Planer**: „Sprawdź aktualną cenę” (`static-engine.ts → dealById`, te same loty w ostatnim skanie) i „Weekend w ciemno”
+  (budżet + weekend → 3 losowe wyjazdy ważone dniami zwiedzania i kosztem). Mapa ulic z trasą dni (`SightsStreetMap.tsx`,
+  kolor = dzień). Lista: rejestracja w Odyseuszu poza UE.
+- **Pociągi** (`shared/trains.ts`): czasy i ceny „od” z Krakowa i Katowic dla ok. 15 kierunków (orientacyjnie) + link do trasy.
+- **Wydarzenia** (`shared/events.ts`): ok. 35 cyklicznych wydarzeń (jarmarki, karnawały, Fallas, Semana Santa, Oktoberfest…)
+  z regułami dat; w okazji („W czasie pobytu”), w dniach planu i w przewodniku. Daty orientacyjne („zwykle”).
+- **SEO tras**: eksport tworzy `loty/<kod>.html` (najtańszy lot w każdym miesiącu z KTW/KRK, typowa cena, najtańsze terminy,
+  pogoda) i `loty.html`; w sitemap.
+- **Przewodniki**: brakujące współrzędne z Wikidata (P625) i OpenStreetMap Nominatim; zdjęcia będące planami, mapami, herbami
+  lub SVG są pomijane.
+- **Wydajność**: lista okazji renderowana partiami (25, kolejne przy przewijaniu) — blokada wątku na telefonie ok. 2 s → ok. 0,5–0,9 s.
+
+Do zrobienia później (wymaga serwera lub konta): wspólne planowanie z głosowaniem, Ticketmaster, analityka, Search Console,
+monitoring, powiadomienia.
+
 ## 14. Ograniczenia i rozwiązywanie problemów
 
 - Ceny są za osobę, w jedną stronę, bez bagażu rejestrowanego. Przed zakupem trzeba je sprawdzić u przewoźnika.

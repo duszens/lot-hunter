@@ -231,3 +231,21 @@ option {
     position: static !important;
   }
 }
+
+/* numerowane punkty atrakcji na mapie ulic */
+.lh-pin {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 2.5px solid var(--cyan);
+  background: var(--panel);
+  color: var(--ink);
+  font: 700 11px/1 'Azeret Mono Variable', ui-monospace, monospace;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+}
+.lh-pin:hover {
+  background: var(--panel-3);
+}

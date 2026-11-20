@@ -2,7 +2,7 @@
  * Podstrona „Co warto zobaczyć”: krótkie przewodniki po kierunkach (?zobacz — lista, ?zobacz=BCN — miasto).
  * Opisy pisane ręcznie, zdjęcia i położenie z Wikipedii / Wikimedia Commons (autor i licencja przy zdjęciu).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Clock, ExternalLink, Lightbulb, MapPin, PlaneLanding, Route, Search, TicketsPlane } from 'lucide-react';
 import { fetchMeta, type GeoAirport, type Meta } from '../lib/api';
 import { flagEmoji } from '../lib/format';
@@ -10,7 +10,13 @@ import { GUIDE_TITLES, hoursLabel, imgAt, KIND_LABEL, loadGuides, loadWiki, maps
 import { CLIMATE } from '../../../shared/climate';
 import { COUNTRY_INFO, mszUrl } from '../../../shared/travel-info';
 import { PRICE_LEVEL } from '../../../shared/price-levels';
+import { durationLabel, trainFor, trainLink } from '../../../shared/trains';
+import { upcomingEvents } from '../../../shared/events';
+import { todayPL } from '../../../shared/dates';
 import { SiteHeader } from './SiteHeader';
+
+const SightsStreetMap = lazy(() => import('./SightsStreetMap'));
+import { WatchButton } from './WatchBar';
 
 const MONTHS = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
@@ -152,6 +158,7 @@ function SightsIndex({ meta }: { meta: Meta | null }) {
 
 function CityView({ code, meta }: { code: string; meta: Meta | null }) {
   const [g, setG] = useState<RichGuide | null | undefined>(undefined);
+  const [street, setStreet] = useState(false);
   useEffect(() => {
     richGuide(code).then(setG);
   }, [code]);
@@ -175,6 +182,8 @@ function CityView({ code, meta }: { code: string; meta: Meta | null }) {
 
   const cc = ap?.countryCode ?? '';
   const info = COUNTRY_INFO[cc];
+  const train = trainFor(code);
+  const events = upcomingEvents(code, todayPL());
   const level = PRICE_LEVEL[cc]?.[0];
   const fx = meta.fx?.[cc];
   const climate = CLIMATE[code] ?? CLIMATE[g.code];
@@ -206,6 +215,7 @@ function CityView({ code, meta }: { code: string; meta: Meta | null }) {
             >
               <TicketsPlane size={16} aria-hidden="true" /> Okazje lotnicze
             </a>
+            {ap && <WatchButton d={ap} className="!px-4 !text-[15px]" />}
             <a href={`?lotnisko=${code}`} className="inline-flex items-center gap-2 rounded-lg border border-line-2 px-4 py-2 text-[15px] font-semibold text-ink-2 hover:text-ink">
               <PlaneLanding size={16} aria-hidden="true" /> Z lotniska do miasta
             </a>
@@ -231,7 +241,24 @@ function CityView({ code, meta }: { code: string; meta: Meta | null }) {
         </section>
 
         <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start" aria-label="Informacje praktyczne">
-          <SightsMap guide={g} airport={ap} />
+          {street ? (
+            <div className="h-80 overflow-hidden rounded-xl border border-line">
+              <Suspense fallback={<div className="size-full animate-pulse bg-panel" />}>
+                <SightsStreetMap
+                  points={g.sights.flatMap((s, i) => (s.w?.lat != null && s.w.lon != null ? [{ id: s.id, label: String(i + 1), name: s.name, lat: s.w.lat, lon: s.w.lon, color: s.kind === 'wycieczka' ? 'var(--muted)' : 'var(--cyan)' }] : []))}
+                  routes={[]}
+                  onPick={(id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                />
+              </Suspense>
+            </div>
+          ) : (
+            <>
+              <SightsMap guide={g} airport={ap} />
+              <button type="button" onClick={() => setStreet(true)} className="w-full rounded-lg border border-line-2 py-2 text-[14px] font-semibold text-cyan hover:border-cyan">
+                Pokaż na mapie ulic
+              </button>
+            </>
+          )}
           <div className="rounded-xl border border-line bg-panel p-4 text-[14px] text-ink-2">
             <h2 className="mb-2 text-[13px] font-semibold uppercase tracking-wider text-muted">Przed wyjazdem</h2>
             <ul className="space-y-1.5">
@@ -260,9 +287,41 @@ function CityView({ code, meta }: { code: string; meta: Meta | null }) {
                 </li>
               )}
               {info?.adapter && <li>Gniazdka typu {info.plugs} — weź przejściówkę</li>}
+              {train && (
+                <li>
+                  Pociągiem:{' '}
+                  {(['krk', 'ktw'] as const)
+                    .filter((k) => train[k])
+                    .map((k, i) => (
+                      <span key={k}>
+                        {i > 0 && ', '}z {k === 'krk' ? 'Krakowa' : 'Katowic'} ok. {durationLabel(train[k]![0])} (od ok. {train[k]![1]} zł)
+                      </span>
+                    ))}{' '}
+                  <a href={trainLink(train.krk ? 'krk' : 'ktw', train.station)} target="_blank" rel="noopener noreferrer" className="text-cyan hover:underline">
+                    trasa
+                  </a>
+                </li>
+              )}
               {info?.left && <li>Ruch lewostronny</li>}
             </ul>
           </div>
+          {events.length > 0 && (
+            <div className="rounded-xl border border-line bg-panel p-4 text-[14px] text-ink-2">
+              <h2 className="mb-2 text-[13px] font-semibold uppercase tracking-wider text-muted">Wydarzenia w ciągu roku</h2>
+              <ul className="space-y-1.5">
+                {events.map((e) => (
+                  <li key={e.name}>
+                    <span className="font-semibold text-ink">{e.name}</span>{' '}
+                    <span className="text-muted">
+                      zwykle {e.start.slice(8)}.{e.start.slice(5, 7)}
+                      {e.end !== e.start && <>–{e.end.slice(8)}.{e.end.slice(5, 7)}</>}
+                    </span>
+                    <span className="block text-[13px]">{e.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {climate && (
             <div className="rounded-xl border border-line bg-panel p-4">
               <h2 className="mb-2 text-[13px] font-semibold uppercase tracking-wider text-muted">Pogoda w ciągu roku</h2>

@@ -5,7 +5,7 @@
  *
  * Adresy: ?planer (start, ?planer&cel=BCN — z wybranym kierunkiem), ?planer=<id> (plan), ?planer#p=<plan> (udostępniony).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -35,17 +35,19 @@ import {
   Share2,
   Sun,
   Sunset,
+  Ticket,
   Trash2,
   Wallet,
   WandSparkles,
   X,
 } from 'lucide-react';
-import { fetchDeals, fetchMeta, type Deal, type Filters, type GeoAirport, type Meta } from '../lib/api';
+import { fetchDealById, fetchDeals, fetchMeta, type Deal, type Filters, type GeoAirport, type Meta } from '../lib/api';
 import { BAG_OPTIONS, transfers, useTrip } from '../lib/trip';
 import { dayShort, flagEmoji, money, nightsLabel } from '../lib/format';
 import { addDays, todayPL } from '../../../shared/dates';
 import { sunDay } from '../../../shared/sun';
 import { carKmEquivalent } from '../../../shared/travel-info';
+import { eventsFor } from '../../../shared/events';
 import { fetchDestHolidays, fetchForecast, forecastAvailable, weatherLabel, type DestHoliday, type ForecastDay } from '../lib/live';
 import { buildIcs, dealEvents, downloadIcs } from '../lib/ics';
 import {
@@ -69,6 +71,10 @@ import {
 import { hoursLabel, imgAt, KIND_LABEL, richGuide, type RichGuide, type RichSight } from '../lib/sights';
 import { SiteHeader } from './SiteHeader';
 import { SightsMap } from './SightsPage';
+
+const SightsStreetMap = lazy(() => import('./SightsStreetMap'));
+/** Kolory dni na mapie (kolejne dni planu). */
+const DAY_COLORS = ['#5ad2e6', '#f5b547', '#63db95', '#f25cd0', '#a98bff', '#ff8a65', '#e4ecf1'];
 
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const hhmm = (local: string | null | undefined) => (local && local.length >= 16 ? local.slice(11, 16) : '—');
@@ -118,6 +124,28 @@ export default function PlannerPage() {
 /* ====================================================================== */
 
 type SortMode = 'full' | 'value' | 'date';
+
+/** Filtry bazowe do zapytań planera (resztę ustawia funkcja silnika). */
+const BASE_FILTERS: Filters = {
+  origins: ['KTW', 'KRK'],
+  tripType: 'return',
+  minNights: 1,
+  maxNights: 30,
+  month: '',
+  period: '',
+  countries: [],
+  dest: '',
+  maxPrice: null,
+  weekendOnly: false,
+  mixAirports: true,
+  minDiscount: -100,
+  maxLeave: null,
+  minTemp: null,
+  minSea: null,
+  minDaylight: null,
+  budget: null,
+  sort: 'full',
+};
 
 function PlannerHome({ meta, initialDest }: { meta: Meta | null; initialDest: string }) {
   useEffect(() => {
@@ -492,6 +520,7 @@ function PlannerHome({ meta, initialDest }: { meta: Meta | null; initialDest: st
           </ul>
         </section>
       )}
+      <SurpriseWeekend origins={origins} settings={settings} onPlan={start} />
     </main>
   );
 }
@@ -558,8 +587,22 @@ function PlanView({ plan, onChange, meta }: { plan: Plan; onChange: (p: Plan) =>
   const [forecast, setForecast] = useState<ForecastDay[]>([]);
   const [holidays, setHolidays] = useState<DestHoliday[]>([]);
   const [tab, setTab] = useState<Tab>('sights');
+  const [street, setStreet] = useState(false);
   const [shareMsg, setShareMsg] = useState<string | null>(null);
-  const { prefs } = useTrip(meta?.origins);
+  const { prefs, settings } = useTrip(meta?.origins);
+  const [fresh, setFresh] = useState<{ state: 'busy' | 'gone' | 'ok'; deal?: Deal } | null>(null);
+  const refresh = () => {
+    setFresh({ state: 'busy' });
+    fetchDealById(d.id, BASE_FILTERS, { ...settings, people: plan.people })
+      .then((nd) => setFresh(nd ? { state: 'ok', deal: nd } : { state: 'gone' }))
+      .catch(() => setFresh({ state: 'gone' }));
+  };
+  const applyFresh = (nd: Deal) => {
+    const name = plan.hotelIdx != null ? d.hotel?.offers[plan.hotelIdx]?.name : undefined;
+    const idx = name ? (nd.hotel?.offers.findIndex((o) => o.name === name) ?? -1) : -1;
+    onChange({ ...plan, deal: { ...nd, hotel: nd.hotel ? { ...nd.hotel, offers: nd.hotel.offers.slice(0, 8) } : null }, hotelIdx: idx >= 0 ? idx : nd.hotel?.offers.length ? 0 : null, created: new Date().toISOString() });
+    setFresh(null);
+  };
 
   const destAp = useMemo(() => allDest(meta).find((a) => a.code === d.destination.code), [meta, d.destination.code]);
   useEffect(() => {
@@ -678,8 +721,28 @@ function PlanView({ plan, onChange, meta }: { plan: Plan; onChange: (p: Plan) =>
               </span>
             )}
           </div>
-          <p className="mt-2 text-[12px] text-muted">
-            Ceny z dnia zapisania planu ({new Date(plan.created).toLocaleDateString('pl-PL')}) — przed zakupem sprawdź aktualne u przewoźnika.
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
+            <span>Ceny z dnia {new Date(plan.created).toLocaleDateString('pl-PL')} — przed zakupem sprawdź je u przewoźnika.</span>
+            <button type="button" onClick={refresh} disabled={fresh?.state === 'busy'} className="font-semibold text-cyan hover:underline print:hidden">
+              {fresh?.state === 'busy' ? 'Sprawdzam…' : 'Sprawdź aktualną cenę'}
+            </button>
+            {fresh?.state === 'gone' && <span className="text-amber">Tych lotów nie ma już w ostatnim skanie (wyprzedane albo poza zakresem).</span>}
+            {fresh?.state === 'ok' && fresh.deal && (
+              <span className="text-[13px]">
+                Loty teraz: <span className="font-semibold text-ink">{money(fresh.deal.price)}</span>
+                {fresh.deal.price !== d.price && (
+                  <span className={fresh.deal.price < d.price ? 'text-green' : 'text-amber'}>
+                    {' '}
+                    ({fresh.deal.price < d.price ? '−' : '+'}
+                    {money(Math.abs(fresh.deal.price - d.price))})
+                  </span>
+                )}
+                {fresh.deal.price === d.price && ' (bez zmian)'}{' '}
+                <button type="button" onClick={() => applyFresh(fresh.deal!)} className="font-semibold text-cyan hover:underline">
+                  zaktualizuj plan
+                </button>
+              </span>
+            )}
           </p>
         </div>
       </section>
@@ -775,7 +838,40 @@ function PlanView({ plan, onChange, meta }: { plan: Plan; onChange: (p: Plan) =>
                 </p>
               ) : (
                 <>
-                  <SightsMap guide={guide} airport={destAp ? { lat: destAp.lat, lon: destAp.lon, code: destAp.code } : undefined} highlight={plannedIds} />
+                  {street ? (
+                    <div className="h-80 overflow-hidden rounded-xl border border-line print:hidden">
+                      <Suspense fallback={<div className="size-full animate-pulse bg-panel" />}>
+                        <SightsStreetMap
+                          points={guide.sights.flatMap((s, i) => {
+                            if (s.w?.lat == null || s.w.lon == null) return [];
+                            const day = dayOfSight(s.id);
+                            const di = day ? days.findIndex((x) => x.date === day) : -1;
+                            return [{ id: s.id, label: String(i + 1), name: s.name, lat: s.w.lat, lon: s.w.lon, color: di >= 0 ? DAY_COLORS[di % DAY_COLORS.length] : 'var(--muted)' }];
+                          })}
+                          routes={days.map((x, di) => ({
+                            color: DAY_COLORS[di % DAY_COLORS.length],
+                            coords: (plan.days[x.date] ?? []).flatMap((it) => {
+                              const s = guide.sights.find((y) => y.id === it.sight);
+                              return s?.w?.lat != null && s.w.lon != null ? [[s.w.lat, s.w.lon] as [number, number]] : [];
+                            }),
+                          }))}
+                        />
+                      </Suspense>
+                    </div>
+                  ) : (
+                    <SightsMap guide={guide} airport={destAp ? { lat: destAp.lat, lon: destAp.lon, code: destAp.code } : undefined} highlight={plannedIds} />
+                  )}
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted print:hidden">
+                    <button type="button" onClick={() => setStreet(!street)} className="font-semibold text-cyan hover:underline">
+                      {street ? 'Pokaż szkic' : 'Mapa ulic z trasą dni'}
+                    </button>
+                    {street &&
+                      days.map((x, di) => (
+                        <span key={x.date} className="inline-flex items-center gap-1">
+                          <span className="h-[3px] w-4 rounded" style={{ background: DAY_COLORS[di % DAY_COLORS.length] }} aria-hidden="true" /> dzień {di + 1}
+                        </span>
+                      ))}
+                  </div>
                   <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel">
                     {guide.sights.map((s, i) => {
                       const on = dayOfSight(s.id);
@@ -1001,6 +1097,11 @@ function DayCard({
               <Sunset size={14} className="text-muted" aria-hidden="true" /> {sun.sunset}
             </span>
           )}
+          {eventsFor(d.destination.code, day.date, day.date).map((e) => (
+            <span key={e.name} className="inline-flex items-center gap-1 font-semibold text-cyan" title={e.text}>
+              <Ticket size={13} aria-hidden="true" /> {e.name}
+            </span>
+          ))}
           {holidays.map((h) => (
             <span key={h.name} className="inline-flex items-center gap-1 font-semibold text-amber" title={h.local}>
               <PartyPopper size={13} aria-hidden="true" /> {h.name}
@@ -1302,5 +1403,121 @@ function CostPanel({ plan, set, cost, co2 }: { plan: Plan; set: (p: Partial<Plan
         </div>
       )}
     </>
+  );
+}
+
+/* ====================================================================== */
+/* Weekend w ciemno                                                       */
+/* ====================================================================== */
+
+const nextWeekends = (n: number) => {
+  const out: { thu: string; mon: string; label: string }[] = [];
+  let d = todayPL();
+  while (new Date(`${d}T12:00:00Z`).getUTCDay() !== 4) d = addDays(d, 1);
+  if (d <= addDays(todayPL(), 1)) d = addDays(d, 7);
+  for (let i = 0; i < n; i++, d = addDays(d, 7)) out.push({ thu: d, mon: addDays(d, 4), label: `${dm(addDays(d, 1))}–${dm(addDays(d, 3))}` });
+  return out;
+};
+
+function SurpriseWeekend({ origins, settings, onPlan }: { origins: string[]; settings: ReturnType<typeof useTrip>['settings']; onPlan: (d: Deal) => void }) {
+  const weekends = useMemo(() => nextWeekends(10), []);
+  const [wk, setWk] = useState(0);
+  const [budget, setBudget] = useState(1200);
+  const [picks, setPicks] = useState<{ d: Deal; img?: string; sights: string[] }[] | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const draw = async () => {
+    setBusy(true);
+    const w = weekends[wk];
+    const f: Filters = { ...BASE_FILTERS, origins, from: w.thu, to: addDays(w.thu, 2), minNights: 1, maxNights: 4, budget, perRoute: 1, limit: 300, allDates: true };
+    try {
+      const r = await fetchDeals(f, settings);
+      const pool = r.deals.filter((d) => d.inbound && d.inbound.date <= w.mon && d.inbound.date >= addDays(w.thu, 2));
+      // losowanie ważone: tańsze i z większą liczbą dni zwiedzania częściej
+      const chosen: Deal[] = [];
+      const left = [...pool];
+      while (chosen.length < 3 && left.length) {
+        const wts = left.map((d) => (d.onSite?.days ?? 1) / (d.cost?.total ?? d.price));
+        let x = Math.random() * wts.reduce((a, b) => a + b, 0);
+        const i = Math.max(0, wts.findIndex((v) => (x -= v) < 0));
+        const pick = left.splice(i, 1)[0];
+        chosen.push(pick);
+        for (let j = left.length - 1; j >= 0; j--) if (left[j].destination.city === pick.destination.city) left.splice(j, 1);
+      }
+      const [g, wiki] = await Promise.all([import('../../../shared/sights/index'), import('../../../shared/sights/wiki')]);
+      setPicks(
+        chosen.map((d) => {
+          const guide = g.guideFor(d.destination.code);
+          return { d, img: guide ? imgAt(wiki.wikiInfo(guide.code)?.img, 500) : undefined, sights: guide?.sights.slice(0, 3).map((s) => s.name) ?? [] };
+        }),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="mt-6 rounded-xl border border-line bg-panel p-4 sm:p-5" aria-labelledby="surprise">
+      <h2 id="surprise" className="text-[19px] font-bold text-ink">
+        Weekend w ciemno
+      </h2>
+      <p className="mt-0.5 text-[14px] text-ink-2">Podaj budżet i weekend — wylosujemy trzy wyjazdy, które się w nim mieszczą (loty, dojazdy, nocleg), z planem gotowym jednym kliknięciem.</p>
+      <div className="mt-3 flex flex-wrap items-end gap-3 text-[14px]">
+        <label className="flex flex-col gap-1">
+          <span className="font-semibold text-muted">Weekend</span>
+          <select value={wk} onChange={(e) => setWk(Number(e.target.value))} className="h-10 rounded-lg border border-line-2 bg-bg px-2 text-ink">
+            {weekends.map((w, i) => (
+              <option key={w.thu} value={i}>
+                {w.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="font-semibold text-muted">Budżet na osobę</span>
+          <select value={budget} onChange={(e) => setBudget(Number(e.target.value))} className="h-10 rounded-lg border border-line-2 bg-bg px-2 text-ink">
+            {[600, 800, 1000, 1200, 1500, 2000, 3000].map((b) => (
+              <option key={b} value={b}>
+                do {money(b)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" onClick={draw} disabled={busy} className="inline-flex h-10 items-center gap-2 rounded-lg bg-cyan px-4 font-bold text-bg hover:brightness-110 disabled:opacity-50">
+          <WandSparkles size={16} aria-hidden="true" /> {busy ? 'Losuję…' : picks ? 'Losuj jeszcze raz' : 'Losuj'}
+        </button>
+      </div>
+      {picks && !picks.length && <p className="mt-3 text-ink-2">Nic nie mieści się w tym budżecie w ten weekend — spróbuj wyższego budżetu albo innego weekendu.</p>}
+      {picks && picks.length > 0 && (
+        <ul className="mt-4 grid gap-3 md:grid-cols-3">
+          {picks.map(({ d, img, sights }) => (
+            <li key={d.id} className="overflow-hidden rounded-xl border border-line bg-panel-2">
+              <div className="relative h-32 bg-panel-3">
+                {img && <img src={img} alt="" className="absolute inset-0 size-full object-cover opacity-80" loading="lazy" />}
+                <span className="absolute inset-0 bg-gradient-to-t from-panel-2 to-transparent" aria-hidden="true" />
+                <span className="absolute bottom-2 left-3 text-[20px] font-extrabold text-ink">
+                  {d.destination.city} <span aria-hidden="true">{flagEmoji(d.destination.countryCode)}</span>
+                </span>
+              </div>
+              <div className="p-3 text-[14px]">
+                <p className="text-ink-2">
+                  {dayShort(d.outbound.date)} {hhmm(d.outbound.depTime)} – {d.inbound && dayShort(d.inbound.date)} · z <span className="font-mono">{d.origin.code}</span>
+                </p>
+                <p className="mt-0.5 text-[13px] text-muted">{sights.join(' · ')}</p>
+                <p className="mt-2 flex items-center justify-between">
+                  <span>
+                    <span className="text-[19px] font-extrabold text-ink">{money(d.cost?.total ?? d.price)}</span>
+                    <span className="text-[12px] text-muted"> / os., wszystko</span>
+                  </span>
+                  <button type="button" onClick={() => onPlan(d)} className="inline-flex items-center gap-1 rounded-lg border border-cyan px-2.5 py-1 text-[13px] font-bold text-cyan hover:bg-cyan/10">
+                    <Route size={13} aria-hidden="true" /> Zaplanuj
+                  </button>
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

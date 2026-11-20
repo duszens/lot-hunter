@@ -3,7 +3,7 @@
  * dokumenty i praktyczne informacje, emisja CO₂, co warto zobaczyć, eksport do kalendarza i przejście do planera.
  */
 import { useEffect, useState } from 'react';
-import { CalendarPlus, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, IdCard, Landmark, Leaf, PartyPopper, Route, Sun } from 'lucide-react';
+import { CalendarPlus, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, IdCard, Landmark, Leaf, PartyPopper, Route, Sun, Ticket, TrainFront } from 'lucide-react';
 import { fetchMeta, type Deal } from '../lib/api';
 import { dayShort } from '../lib/format';
 import { fetchDestHolidays, fetchForecast, forecastAvailable, weatherLabel, type DestHoliday, type ForecastDay } from '../lib/live';
@@ -11,7 +11,11 @@ import { buildIcs, dealEvents, downloadIcs } from '../lib/ics';
 import { newPlan, tripCo2, upsertPlan } from '../lib/plans';
 import { loadGuides } from '../lib/sights';
 import { COUNTRY_INFO, carKmEquivalent, mszUrl } from '../../../shared/travel-info';
+import { durationLabel, trainFor, trainLink } from '../../../shared/trains';
+import { eventsFor } from '../../../shared/events';
 import { useTrip } from '../lib/trip';
+import { WatchButton } from './WatchBar';
+import { CompareButton } from './Compare';
 
 const ICON = { sun: Sun, partly: CloudSun, cloud: Cloud, fog: CloudFog, rain: CloudRain, snow: CloudSnow, storm: CloudLightning };
 
@@ -26,6 +30,8 @@ export function DealExtras({ deal: d }: { deal: Deal }) {
   const cc = d.destination.countryCode;
   const info = COUNTRY_INFO[cc];
   const co2 = tripCo2(d);
+  const train = trainFor(d.destination.code);
+  const events = eventsFor(d.destination.code, start, end);
 
   useEffect(() => {
     fetchMeta().then((m) => {
@@ -49,6 +55,26 @@ export function DealExtras({ deal: d }: { deal: Deal }) {
 
   return (
     <div className="space-y-3">
+      {events.length > 0 && (
+        <div className="rounded-lg border border-cyan-dim bg-cyan/5 p-3 text-[14px] text-ink-2">
+          <p className="flex items-center gap-1.5 font-semibold text-cyan">
+            <Ticket size={15} aria-hidden="true" /> W czasie pobytu
+          </p>
+          <ul className="mt-1 space-y-1">
+            {events.map((e) => (
+              <li key={e.name}>
+                <span className="font-semibold text-ink">{e.name}</span>{' '}
+                <span className="text-muted">
+                  (zwykle {e.start.slice(8)}.{e.start.slice(5, 7)}
+                  {e.end !== e.start && <>–{e.end.slice(8)}.{e.end.slice(5, 7)}</>})
+                </span>{' '}
+                — {e.text}
+                {e.crowds && <span className="text-amber"> Tłumy i droższe noclegi.</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {(forecast.length > 0 || holidays.length > 0) && (
         <div className="grid gap-3 sm:grid-cols-2">
           {forecast.length > 0 && (
@@ -110,6 +136,25 @@ export function DealExtras({ deal: d }: { deal: Deal }) {
               </span>
             </p>
           )}
+          {train && (
+            <p className="flex items-start gap-2">
+              <TrainFront size={15} className="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+              <span>
+                Albo pociągiem:{' '}
+                {(['krk', 'ktw'] as const)
+                  .filter((k) => train[k])
+                  .map((k, i) => (
+                    <span key={k}>
+                      {i > 0 && '; '}z {k === 'krk' ? 'Krakowa' : 'Katowic'} ok. {durationLabel(train[k]![0])}, od ok. {train[k]![1]} zł{' '}
+                      <a href={trainLink(k, train.station)} target="_blank" rel="noopener noreferrer" className="font-semibold text-cyan hover:underline">
+                        trasa
+                      </a>
+                    </span>
+                  ))}
+                {train.note && <span className="text-muted"> ({train.note})</span>}. Orientacyjnie, w jedną stronę.
+              </span>
+            </p>
+          )}
           {co2 && (
             <p className="flex items-start gap-2">
               <Leaf size={15} className="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
@@ -136,6 +181,8 @@ export function DealExtras({ deal: d }: { deal: Deal }) {
             <Route size={15} aria-hidden="true" /> Zaplanuj ten wyjazd
           </button>
         )}
+        <WatchButton d={d.destination} />
+        <CompareButton deal={d} />
         <button
           type="button"
           onClick={() => downloadIcs(buildIcs(dealEvents(d), `Wyjazd: ${d.destination.city}`), `lot-hunter-${d.destination.code.toLowerCase()}-${d.outbound.date}.ics`)}

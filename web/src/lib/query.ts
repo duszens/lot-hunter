@@ -38,6 +38,10 @@ export interface Filters {
   limit?: number;
   /** Planer: wszystkie terminy, nie tylko rozłożone w czasie. */
   allDates?: boolean;
+  /** „Dokąd w moim terminie?”: konkretny dzień wylotu i powrotu (YYYY-MM-DD) z elastycznością ± flex dni. */
+  out?: string;
+  back?: string;
+  flex?: number;
 }
 
 const monthRange = (month: string) => {
@@ -87,6 +91,28 @@ export function toQuery(f: Filters, origins: string[], trip?: TripSettings): Dea
     allDates: f.allDates,
     trip,
   };
+  // własne daty: wszystkie kierunki w tym terminie, najtańsze w całości na górze, jeden termin na trasę
+  if (f.out && !period) {
+    const flex = Math.max(0, Math.min(3, f.flex ?? 0));
+    const oneway = f.tripType === 'oneway' || !f.back;
+    const nights = f.back ? Math.max(1, Math.round((Date.parse(f.back) - Date.parse(f.out)) / 864e5)) : 1;
+    return {
+      ...base,
+      dateFrom: addDays(f.out, -flex),
+      dateTo: addDays(f.out, flex),
+      ...(oneway
+        ? {}
+        : {
+            backFrom: addDays(f.back!, -flex),
+            backTo: addDays(f.back!, flex),
+            minNights: Math.max(1, nights - 2 * flex),
+            maxNights: Math.min(30, nights + 2 * flex),
+          }),
+      weekendOnly: false,
+      minDiscount: -1,
+      perRoute: 1,
+    };
+  }
   if (!period || f.tripType === 'oneway') return base;
   return {
     ...base,

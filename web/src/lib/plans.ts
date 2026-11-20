@@ -274,6 +274,7 @@ export function checklist(p: Plan, forecastMax: number | null): CheckItem[] {
   if (info?.doc === 'passport') add('Dokumenty', 'doc', 'Paszport (sprawdź datę ważności)', msz);
   else add('Dokumenty', 'doc', 'Dowód osobisty albo paszport — ważny', msz);
   if (info?.docNote) add('Dokumenty', 'doc-extra', `Też: ${info.docNote}`, msz);
+  if (!info?.roaming) add('Dokumenty', 'odyseusz', 'Sprawdź aktualne ostrzeżenia MSZ i zarejestruj podróż w systemie Odyseusz (konsul wie, że jesteś na miejscu)', { href: 'https://odyseusz.msz.gov.pl', label: 'Odyseusz' });
   if (info?.ehic) add('Dokumenty', 'ehic', 'Karta EKUZ (bezpłatna, z NFZ) — leczenie na zasadach jak miejscowi');
   add('Dokumenty', 'insurance', info?.ehic ? 'Ubezpieczenie turystyczne (EKUZ nie pokrywa wszystkiego, np. transportu do Polski)' : 'Ubezpieczenie turystyczne z kosztami leczenia — poza UE konieczne');
 

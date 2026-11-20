@@ -65,6 +65,7 @@ for (const [key, ref] of wanted) {
 
 const out = {};
 const pageImage = new Map(); // klucz → nazwa pliku
+const qids = new Map(); // klucz → element Wikidata (gdy artykuł nie ma współrzędnych)
 for (const [lang, titles] of byLang) {
   const list = [...titles.keys()];
   for (let i = 0; i < list.length; i += 50) {
@@ -72,7 +73,8 @@ for (const [lang, titles] of byLang) {
     const j = await api(`${lang}.wikipedia.org`, {
       action: 'query',
       redirects: '1',
-      prop: 'coordinates|pageimages|info|langlinks',
+      prop: 'coordinates|pageimages|info|langlinks|pageprops',
+      ppprop: 'wikibase_item',
       inprop: 'url',
       lllang: 'pl',
       lllimit: 'max',
@@ -97,10 +99,37 @@ for (const [lang, titles] of byLang) {
         const c = p.coordinates?.find((x) => x.primary) ?? p.coordinates?.[0];
         if (c) Object.assign(info, { lat: Math.round(c.lat * 1e5) / 1e5, lon: Math.round(c.lon * 1e5) / 1e5 });
         if (p.pageimage) pageImage.set(key, p.pageimage);
+        if (!c && p.pageprops?.wikibase_item) qids.set(key, p.pageprops.wikibase_item);
         out[key] = info;
       }
     }
     process.stdout.write('.');
+  }
+}
+
+// 1b) brakujące współrzędne: najpierw Wikidata (P625), potem OpenStreetMap Nominatim („nazwa, miasto”, 1 zapytanie/s)
+{
+  const ids = [...new Set(qids.values())];
+  for (let i = 0; i < ids.length; i += 50) {
+    const j = await api('www.wikidata.org', { action: 'wbgetentities', ids: ids.slice(i, i + 50).join('|'), props: 'claims' });
+    for (const [key, q] of qids) {
+      const v = j.entities?.[q]?.claims?.P625?.[0]?.mainsnak?.datavalue?.value;
+      if (v && out[key]) Object.assign(out[key], { lat: Math.round(v.latitude * 1e5) / 1e5, lon: Math.round(v.longitude * 1e5) / 1e5, src: 'wikidata' });
+    }
+  }
+  for (const g of Object.values(GUIDES)) {
+    const ap = airports.get(g.code);
+    for (const s of g.sights) {
+      const key = `${g.code}/${s.id}`;
+      if (out[key]?.lat != null || ['wycieczka', 'natura', 'plaza'].includes(s.kind) || !ap) continue;
+      const q = `${s.name.replace(/ i .*/, '').replace(/\(.*\)/, '')}, ${ap.city}`;
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q, format: 'json', limit: '1', 'accept-language': 'pl' })}`, { headers: { 'user-agent': UA } });
+      const hit = r.ok ? (await r.json())[0] : null;
+      if (hit && km(ap, { lat: +hit.lat, lon: +hit.lon }) < 60) {
+        out[key] = { ...(out[key] ?? {}), lat: Math.round(+hit.lat * 1e5) / 1e5, lon: Math.round(+hit.lon * 1e5) / 1e5 };
+      }
+      await new Promise((res) => setTimeout(res, 1100));
+    }
   }
 }
 
@@ -139,6 +168,8 @@ for (let i = 0; i < files.length; i += 50) {
 }
 for (const [key, f] of pageImage) {
   const fi = fileInfo.get(f.replace(/ /g, '_'));
+  // bez plansz, map, herbów i logotypów (artykuły o budynkach często mają plan jako główną ilustrację)
+  if (/\.svg$|plan|map|karte|lageplan|grundriss|logo|coat|wappen|herb|flag/i.test(f)) continue;
   if (fi && !/fair use|non-free/i.test(fi.license)) Object.assign(out[key], fi);
 }
 

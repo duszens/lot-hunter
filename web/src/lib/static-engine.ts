@@ -94,3 +94,33 @@ export async function cityHotels(base: string, code: string): Promise<HotelInfo[
   const geo = HOTEL_GEO[code];
   return (geo ? data.hotels?.cities[geo]?.hotels : undefined)?.filter((h) => h.lat != null && h.lon != null) ?? [];
 }
+
+/** Obserwowane kierunki: najtańszy wyjazd tam i z powrotem (2–7 nocy, najbliższe pół roku) dla każdego kodu. */
+export async function cheapest(base: string, codes: string[], f: Filters, trip: TripSettings | undefined) {
+  const { meta, data } = await loadStatic(base);
+  const via = new Set((meta.viaDestinations ?? []).filter((d) => !d.from).map((d) => d.code));
+  if (codes.some((c) => via.has(c))) await loadHubs(base, data);
+  const out: Record<string, { price: number; total: number | null; id: string; out: string } | null> = {};
+  for (const code of codes) {
+    const q = toQuery({ ...f, dest: code, tripType: via.has(code) ? 'connect' : 'return', minNights: 2, maxNights: 7, month: '', period: '', out: '', back: '', minDiscount: -100, budget: null, allDates: true, perRoute: 400, limit: 400, sort: 'price' }, meta.origins.map((o) => o.code), trip);
+    const best = findDeals(data, q, todayPL()).deals[0];
+    out[code] = best ? { price: best.price, total: best.cost?.total ?? null, id: best.id, out: best.outbound.date } : null;
+  }
+  return out;
+}
+
+/** Aktualna wersja okazji o danym id (te same loty i daty) — do odświeżenia ceny w zapisanym planie. */
+export async function dealById(base: string, id: string, f: Filters, trip: TripSettings | undefined) {
+  const { meta, data } = await loadStatic(base);
+  const [type, route, outDate, backDate] = id.split(':');
+  const [o, rest] = route.split('-');
+  const dest = rest.split('/')[0];
+  if (type === 'connect') await loadHubs(base, data);
+  const nights = backDate ? Math.round((Date.parse(backDate) - Date.parse(outDate)) / 864e5) : 1;
+  const q = toQuery(
+    { ...f, origins: [o], dest, tripType: type as Filters['tripType'], month: '', period: '', out: '', back: '', minNights: nights, maxNights: nights, minDiscount: -100, budget: null, maxPrice: null, countries: [], weekendOnly: false, mixAirports: true, from: outDate, to: outDate, allDates: true, perRoute: 400, limit: 400 },
+    meta.origins.map((x) => x.code),
+    trip,
+  );
+  return findDeals(data, q, todayPL()).deals.find((d) => d.id === id) ?? null;
+}

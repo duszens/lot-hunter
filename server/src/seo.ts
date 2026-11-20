@@ -12,6 +12,7 @@ import type { Dataset } from '../../shared/engine.ts';
 import type { GeoAirport, Meta } from '../../shared/static-data.ts';
 import { ALIASES, GUIDE_TITLES, GUIDES, KIND_LABEL, type CityGuide } from '../../shared/sights/index.ts';
 import { wikiInfo } from '../../shared/sights/wiki.ts';
+import { CLIMATE } from '../../shared/climate.ts';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const zl = (n: number) => `${Math.round(n).toLocaleString('pl-PL')} zł`;
@@ -40,7 +41,8 @@ a{color:var(--cyan)}header{border-bottom:1px solid var(--line);padding:12px 16px
 header a{color:var(--ink2);text-decoration:none;font-weight:600}
 .sights{list-style:none;padding:0;margin:0;display:grid;gap:14px}.sights li{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden;display:grid;grid-template-columns:180px 1fr}
 .sights img{width:100%;height:100%;object-fit:cover;display:block;min-height:120px}.sights .b{padding:12px 14px}.sights h2{font-size:19px;margin:2px 0 4px}
-.k{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.tip{color:var(--ink2);font-size:14px}.cr{font-size:11px;color:var(--muted)}
+.tbl{border-collapse:collapse;width:100%;margin:8px 0 18px;font-size:15px}.tbl th,.tbl td{border-top:1px solid var(--line);padding:6px 8px;text-align:left}.tbl thead th{color:var(--muted);font-weight:600;font-size:13px}
+h2{font-size:19px;margin:22px 0 6px}.k{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.tip{color:var(--ink2);font-size:14px}.cr{font-size:11px;color:var(--muted)}
 @media(max-width:600px){.sights li{grid-template-columns:1fr}.sights img{aspect-ratio:16/9;height:auto}}header a.brand{color:var(--ink);font-weight:800;font-size:19px}
 main{max-width:860px;margin:0 auto;padding:20px 16px 48px}h1{font-size:28px;line-height:1.2;margin:8px 0 6px}
 .lead{color:var(--ink2);margin:0 0 18px}.opts{list-style:none;padding:0;margin:0;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
@@ -74,7 +76,7 @@ function page(opts: { title: string; description: string; canonical: string; bod
 ${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd).replace(/</g, '\\u003c')}</script>` : ''}
 </head>
 <body>
-<header><a class="brand" href="${up}">Lot Hunter</a><a href="${up}">Okazje lotnicze</a><a href="${up}?planer">Planer podróży</a><a href="${up}zobacz.html">Co zobaczyć</a><a href="${up}lotniska.html">Z lotniska do miasta</a></header>
+<header><a class="brand" href="${up}">Lot Hunter</a><a href="${up}">Okazje lotnicze</a><a href="${up}?planer">Planer podróży</a><a href="${up}zobacz.html">Co zobaczyć</a><a href="${up}loty.html">Kierunki</a><a href="${up}lotniska.html">Z lotniska do miasta</a></header>
 <main>
 ${opts.body}
 </main>
@@ -189,6 +191,7 @@ Taksówka bez stałej stawki to szacunek z odległości i poziomu cen w kraju. K
   );
 
   urls.push(...writeGuidePages(outRoot, site, [...seen.values()], data, homeOrigins));
+  urls.push(...writeRoutePages(outRoot, site, [...seen.values()], data, homeOrigins, meta));
 
   const today = new Date().toISOString().slice(0, 10);
   writeFileSync(
@@ -307,5 +310,108 @@ ${items}
     }),
   );
   urls.push(`${site}/zobacz.html`);
+  return urls;
+}
+
+const MONTHS_PL = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'];
+const FROM_CITY: Record<string, string> = { KTW: 'Katowice', KRK: 'Kraków' };
+
+/**
+ * Strony tras: loty/<kod>.html — „Tanie loty z Krakowa i Katowic do X”: najtańszy lot w każdym miesiącu z obu lotnisk,
+ * typowa cena, najtańsze terminy i pogoda. Tylko kierunki z lotem bezpośrednim z KTW lub KRK. Plus loty.html (lista).
+ */
+function writeRoutePages(outRoot: string, site: string, dests: GeoAirport[], data: Dataset, homes: string[], meta: Meta): string[] {
+  mkdirSync(resolve(outRoot, 'loty'), { recursive: true });
+  const urls: string[] = [];
+  const index: { a: GeoAirport; min: number }[] = [];
+  const asof = meta.lastScan ? new Date(meta.lastScan.finishedAt).toLocaleDateString('pl-PL') : 'niedawno';
+  for (const a of dests) {
+    const per = homes
+      .map((h) => ({ h, cal: data.calendars.get(`${h}-${a.code}`), back: data.calendars.get(`${a.code}-${h}`), base: data.baselines.get(`${h}-${a.code}`) }))
+      .filter((x) => x.cal && x.cal.size >= 4);
+    if (!per.length) continue;
+    const months = [...new Set(per.flatMap((x) => [...x.cal!.keys()].map((d) => d.slice(0, 7))))].sort();
+    const minIn = (cal: Map<string, { price: number }> | undefined, ym: string) => {
+      let m = Infinity;
+      for (const [d, f] of cal ?? []) if (d.startsWith(ym) && f.price < m) m = f.price;
+      return Number.isFinite(m) ? m : null;
+    };
+    const all = per.flatMap((x) => [...x.cal!.values()].map((f) => ({ ...f, h: x.h }))).sort((p, q) => p.price - q.price);
+    const min = all[0].price;
+    index.push({ a, min });
+    const cheapestMonth = months
+      .map((ym) => ({ ym, v: Math.min(...per.map((x) => minIn(x.cal, ym) ?? Infinity)) }))
+      .sort((p, q) => p.v - q.v)[0];
+    const clim = CLIMATE[a.code];
+    const slug = a.code.toLowerCase();
+    const url = `${site}/loty/${slug}.html`;
+    urls.push(url);
+    const fromNames = per.map((x) => (x.h === 'KTW' ? 'Katowic' : 'Krakowa')).join(' i ');
+    const title = `Tanie loty z ${fromNames} do: ${a.city} — od ${zl(min)} | Lot Hunter`;
+    const description = `Loty z ${fromNames} (${a.city}, ${a.country}) od ${zl(min)} w jedną stronę. Najtaniej: ${MONTHS_PL[Number(cheapestMonth.ym.slice(5)) - 1]}. Ceny w każdym miesiącu, typowa cena, pogoda i okazje z hotelem.`;
+    const rows = months
+      .map((ym) => {
+        const m = Number(ym.slice(5)) - 1;
+        const cells = per.map((x) => {
+          const v = minIn(x.cal, ym);
+          return `<td>${v == null ? '—' : `${v === min ? '<b>' : ''}${zl(v)}${v === min ? '</b>' : ''}`}</td>`;
+        });
+        return `<tr><th>${MONTHS_PL[m]} ${ym.slice(0, 4)}</th>${cells.join('')}<td>${clim ? `${Math.round(clim[m][0])}°C` : '—'}</td></tr>`;
+      })
+      .join('\n');
+    const best = all
+      .slice(0, 6)
+      .map((f) => `<li>${new Date(`${f.date}T12:00:00Z`).toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' })} z ${FROM_CITY[f.h] ?? f.h}: <b>${zl(f.price)}</b></li>`)
+      .join('');
+    const typical = per
+      .filter((x) => x.base)
+      .map((x) => `z ${x.h === 'KTW' ? 'Katowic' : 'Krakowa'} zwykle ok. ${zl(x.base!)}`)
+      .join(', ');
+    const guide = GUIDES[ALIASES[a.code] ?? a.code];
+    const body = `
+<p class="note"><a href="../loty.html">Kierunki</a> › ${esc(a.country)}</p>
+<h1>Tanie loty do: ${esc(a.city)} z ${esc(fromNames)}</h1>
+<p class="lead">Najtańszy lot w jedną stronę: <b>${zl(min)}</b> (${esc(FROM_CITY[all[0].h] ?? all[0].h)}). Najtaniej zwykle: ${MONTHS_PL[Number(cheapestMonth.ym.slice(5)) - 1]}.${typical ? ` Typowa cena: ${typical}.` : ''} Ceny sprawdzone ${asof}.</p>
+<div class="cta">
+<a class="btn primary" href="../?cel=${a.code}&amp;rabat=-100&amp;sort=price">Wszystkie terminy i okazje z hotelem</a>
+<a class="btn ghost" href="../?planer&amp;cel=${a.code}">Zaplanuj wyjazd</a>
+</div>
+<h2>Najtańszy lot w każdym miesiącu</h2>
+<table class="tbl"><thead><tr><th>miesiąc</th>${per.map((x) => `<th>z ${esc(FROM_CITY[x.h] ?? x.h)}</th>`).join('')}<th>pogoda</th></tr></thead><tbody>
+${rows}
+</tbody></table>
+<h2>Najtańsze terminy</h2>
+<ul>${best}</ul>
+${guide ? `<p>Co zobaczyć na miejscu: ${esc(guide.sights.slice(0, 4).map((x) => x.name).join(', '))}. <a href="../zobacz/${guide.code.toLowerCase()}.html">Przewodnik</a>.</p>` : ''}
+<p><a href="../lotnisko/${slug}.html">Jak dojechać z lotniska do centrum</a></p>
+<p class="note">Ceny za osobę w jedną stronę, bez bagażu rejestrowanego, najtańszy lot dnia (Ryanair i inni). Pogoda: średnia temperatura maksymalna w dzień (Open-Meteo 2020–2024).</p>`;
+    const jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Kierunki', item: `${site}/loty.html` },
+        { '@type': 'ListItem', position: 2, name: a.city, item: url },
+      ],
+    };
+    writeFileSync(resolve(outRoot, 'loty', `${slug}.html`), page({ title, description: description.slice(0, 300), canonical: url, body, depth: 1, jsonLd }));
+  }
+  index.sort((x, y) => x.a.country.localeCompare(y.a.country, 'pl') || x.a.city.localeCompare(y.a.city, 'pl'));
+  const byCountry = new Map<string, typeof index>();
+  for (const x of index) byCountry.set(x.a.country, [...(byCountry.get(x.a.country) ?? []), x]);
+  writeFileSync(
+    resolve(outRoot, 'loty.html'),
+    page({
+      title: `Tanie loty z Katowic i Krakowa — ${index.length} kierunków z cenami | Lot Hunter`,
+      description: `Wszystkie kierunki lotów bezpośrednich z Katowic i Krakowa z najniższą ceną w najbliższych miesiącach.`,
+      canonical: `${site}/loty.html`,
+      depth: 0,
+      body: `<h1>Kierunki z Katowic i Krakowa</h1>
+<p class="lead">${index.length} kierunków lotów bezpośrednich. Przy każdym najniższa cena w jedną stronę w najbliższych miesiącach (sprawdzone ${asof}).</p>
+<div class="grid">${[...byCountry.entries()]
+        .map(([c, xs]) => `<ul><h2>${esc(c)}</h2>${xs.map(({ a, min }) => `<li><a href="loty/${a.code.toLowerCase()}.html">${esc(a.city)}</a> <span>od ${zl(min)}</span></li>`).join('')}</ul>`)
+        .join('\n')}</div>`,
+    }),
+  );
+  urls.push(`${site}/loty.html`);
   return urls;
 }
