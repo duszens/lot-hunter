@@ -605,6 +605,58 @@ Kod: `web/src/components/PlannerPage.tsx`, logika `web/src/lib/plans.ts`. Wszyst
 Do zrobienia później (wymaga serwera lub konta): wspólne planowanie z głosowaniem, Ticketmaster, analityka, Search Console,
 monitoring, powiadomienia.
 
+## 13g. Historia cen, RSS, wycieczki, dalsze lotniska i inne (21.11.2026)
+
+Nowości po przeglądzie konkurencji (Google Flights, Skyscanner, Kiwi, Hopper, Going, AZair, Fly4free).
+
+- **Historia ceny trasy.** Tabela `route_daily` (`server/src/route-history.ts`): najtańszy lot w jedną stronę na trasie
+  zapisywany raz dziennie przy eksporcie. Brakujące dni (maks. 120) są odtwarzane z `fare_history`, przybliżenie: lot
+  wyprzedany po drodze zostaje w odtworzonej historii. Plik `data/history.json` wczytywany przy otwarciu okazji. W szczegółach
+  okazji jest wykres z najniższą i średnią ceną (`RouteHistory.tsx`). Na liście pojawia się etykieta „najniżej od N dni”
+  (`lowestSince` w `DealRow.tsx`), gdy te loty nie były tańsze od co najmniej 7 dni obserwacji.
+- **Kanały RSS** (`server/src/feeds.ts`): `rss.xml`, `rss-ktw.xml`, `rss-krk.xml`, `rss-do-300.xml`, `rss-weekendy.xml`,
+  odświeżane przy każdym skanie. Identyfikator pozycji to id okazji z ceną, więc spadek ceny pojawia się jako nowa pozycja.
+  Data pierwszego pojawienia się pozycji jest w `data/feed-state.json` (cache Actions). Linki do kanałów są w stopce strony;
+  `.htaccess` podaje typ `application/rss+xml`.
+- **Okazja dnia**: najlepsza okazja z wylotem za co najmniej 3 dni, ta sama przez cały dzień (`meta.dealOfDay`,
+  stan w `data/feed-state.json`). Pokazywana w pasku nad listą (`QuickBar.tsx`).
+- **„Od Twojej ostatniej wizyty”** (`SinceLastVisit.tsx`): przy pierwszym wczytaniu listy porównujemy ją z poprzednią wizytą
+  (te same filtry, co najmniej 30 min wcześniej, zapis w `localStorage`). Panel pokazuje nowe kierunki i okazje tańsze o 10 zł
+  lub więcej.
+- **Ostatnia chwila**: filtr `soon` (`?wkrotce=1`) obejmuje wyloty od jutra przez 7 dni, bez progu rabatu i z jednym terminem
+  na kierunek.
+- **Opisz wyjazd** (`shared/nl-search.ts`): proste reguły bez AI zamieniają zdanie na filtry. Rozpoznawane są miesiąc, noce
+  i dni, weekend, tydzień, „do N zł” (cena lotów) albo „budżet / z hotelem N zł”, „ciepło” (od 20°C), „upał” (od 28°C),
+  „N stopni”, „plaża” lub „morze” (woda od 21°C), „bez urlopu” i „N dni urlopu”, „z Katowic”, „z Krakowa” itd., „w jedną
+  stronę”, „objazdówka”, „najtaniej”, kraj albo miasto (odmiany przez rdzeń nazwy) oraz „ostatnia chwila”.
+- **Dalsze lotniska wylotu: Wiedeń, Budapeszt, Praga, Berlin** (`FAR_ORIGINS`, dostawca `ryanair-far`). W „Więcej” są
+  w grupie „Dalej, pociągiem”. Koszt dojazdu = pociąg z Krakowa lub Katowic (`shared/trains.ts`), przejazd z dworca na
+  lotnisko i dojazd na dworzec (`farTransfer` w `web/src/lib/trip.ts`). Loty są w `data/far.json`, wczytywanym tylko po
+  wybraniu takiego lotniska. W zbiorze danych trzymamy je osobno (`Dataset.far`), bo inaczej lot X → Wiedeń tworzyłby
+  „przesiadki” do Wiednia.
+- **Loty między kierunkami** (dostawca `ryanair-pairs`): A → B, gdy oba miasta mają lot bezpośredni z naszych lotnisk,
+  do 1600 km, na 92 dni, maks. 2000 tras. Plik `data/pairs.json`.
+- **Skan raz na dobę**: `ryanair-far` i `ryanair-pairs` są skanowane tylko w pełnym skanie i tylko wtedy, gdy ich dane mają
+  ponad 20 h (`dailyDue` w `scanner.ts`; `FORCE_DAILY=1` wymusza skan). Trwa to razem ok. 1,5 min dziennie, więc limit
+  minut GitHuba zostaje bezpieczny.
+- **Wycieczki** (podstrona `?wycieczki`, `TripsPage.tsx`, logika w `shared/trips.ts`):
+  - *Kilka miast*: gotowe pomysły (dwa miasta za granicą, 2–4 noce w każdym, najtańsze) albo trasa przez 2–3 wybrane
+    miasta, w dowolnej lub zadanej kolejności.
+  - *Razem ze znajomymi* (`?wycieczki=razem`): 2–4 osoby z różnych lotnisk, ten sam dzień przylotu i wylotu. Dla każdego
+    kierunku pokazujemy najtańszy termin i sumę.
+- **Kiedy jechać** (`shared/best-months.ts`): ocena każdego miesiąca w skali 0–100. Liczą się temperatura 21–27°C, mało
+  deszczu, dużo słońca i nad morzem ciepła woda. Najlepsze miesiące mają ocenę najwyżej o 10 punktów niższą od najlepszej.
+  Tabela jest w przewodniku (`BestMonths.tsx`) i na stronach `loty/<kod>.html`, a jedno zdanie podsumowania na stronach
+  `zobacz/<kod>.html`.
+- **Odprawa online w kalendarzu**: plik .ics zawiera osobne wydarzenie 24 h przed każdym lotem, z linkiem do odprawy
+  przewoźnika.
+- **Strony po angielsku**: `en/flights/<kod>.html` i `en/flights.html`, z `hreflang` między wersjami. Angielskie nazwy miast
+  są w `CITY_EN` (`shared/city-names.ts`), nazwy krajów pochodzą z `Intl.DisplayNames`.
+
+Do zrobienia po założeniu kont (szczegóły w pamięci projektu): Search Console i Bing, GoatCounter, powiadomienia (Cloudflare
+Worker i Telegram lub ntfy), wspólne plany i synchronizacja, Ticketmaster, UptimeRobot i Sentry, Cloudflare CDN, link
+partnerski Travelpayouts, wynajem auta i ubezpieczenie z linkiem partnerskim.
+
 ## 14. Ograniczenia i rozwiązywanie problemów
 
 - Ceny są za osobę, w jedną stronę, bez bagażu rejestrowanego. Przed zakupem trzeba je sprawdzić u przewoźnika.

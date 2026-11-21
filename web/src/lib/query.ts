@@ -38,6 +38,8 @@ export interface Filters {
   limit?: number;
   /** Planer: wszystkie terminy, nie tylko rozłożone w czasie. */
   allDates?: boolean;
+  /** Ostatnia chwila: wylot od jutra przez 7 dni, wszystkie ceny, najlepszy termin na kierunek. */
+  soon?: boolean;
   /** „Dokąd w moim terminie?”: konkretny dzień wylotu i powrotu (YYYY-MM-DD) z elastycznością ± flex dni. */
   out?: string;
   back?: string;
@@ -91,6 +93,11 @@ export function toQuery(f: Filters, origins: string[], trip?: TripSettings): Dea
     allDates: f.allDates,
     trip,
   };
+  // ostatnia chwila: wyloty w najbliższym tygodniu, bez progu rabatu (liczy się, że w ogóle jest tanio)
+  if (f.soon && !f.out && !period) {
+    const today = todayPL();
+    return { ...base, dateFrom: addDays(today, 1), dateTo: addDays(today, 7), minDiscount: Math.min(base.minDiscount, 0), perRoute: 1 };
+  }
   // własne daty: wszystkie kierunki w tym terminie, najtańsze w całości na górze, jeden termin na trasę
   if (f.out && !period) {
     const flex = Math.max(0, Math.min(3, f.flex ?? 0));

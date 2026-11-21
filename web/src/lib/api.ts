@@ -7,6 +7,7 @@
 import type { DealQuery, Deal, RouteCalendar, WeekendGrid } from '../../../shared/engine';
 import type { Meta, ScanState } from '../../../shared/static-data';
 import type { TripSettings } from '../../../shared/trip';
+import type { HistoryFile } from '../../../shared/route-history';
 
 export type { AirportRef, Deal, LocalInfo, Leg, OnSite, RouteCalendar, SortKey, TripType, WeekendCell, WeekendGrid, Weather } from '../../../shared/engine';
 export { SORT_KEYS } from '../../../shared/engine';
@@ -150,6 +151,21 @@ export async function fetchCityHotels(code: string): Promise<HotelInfo[]> {
   if (!STATIC) return [];
   return call('cityHotels', '', code);
 }
+
+/** Wycieczki po kilku miastach (tylko wersja statyczna). */
+export const fetchTrips = (q: Parameters<Engine['trips']>[1]) => call('trips', '', q);
+/** Wspólny kierunek dla osób z różnych lotnisk (tylko wersja statyczna). */
+export const fetchMeetUp = (q: Parameters<Engine['meetUp']>[1]) => call('meetUp', '', q);
+export type { Itinerary, MeetUp, ChainLeg } from '../../../shared/trips';
+
+/** Historia ceny tras (data/history.json) — wczytywana raz, w głównym wątku (mały plik). */
+let historyFile: Promise<HistoryFile | null> | null = null;
+export const fetchHistory = (): Promise<HistoryFile | null> =>
+  (historyFile ??= STATIC
+    ? fetch(new URL('data/history.json', base()), { cache: 'no-cache' })
+        .then((r) => (r.ok ? (r.json() as Promise<HistoryFile>) : null))
+        .catch(() => null)
+    : Promise.resolve(null));
 
 export const startScan = () => fetch('/api/scan', { method: 'POST' }).then((r) => json<{ scan: ScanState }>(r));
 export const fetchScan = () => fetch('/api/scan').then((r) => json<{ scan: ScanState }>(r));

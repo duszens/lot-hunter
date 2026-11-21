@@ -3,6 +3,11 @@ import { config } from './config.ts';
 import { db, getAirports } from './db.ts';
 import { lastScan, providers, scanState } from './scanner.ts';
 import type { Meta } from '../../shared/static-data.ts';
+import { TRAINS } from '../../shared/trains.ts';
+import { FEEDS } from './feeds.ts';
+
+/** Dworzec → lotnisko dalszych lotnisk wylotu: [minuty, zł] (orientacyjnie, XI 2026). */
+const FAR_AIRPORT: Record<string, [number, number]> = { VIE: [20, 20], BUD: [40, 25], PRG: [35, 17], BER: [30, 22] };
 
 export function buildMeta(): Meta {
   const airports = getAirports();
@@ -12,6 +17,13 @@ export function buildMeta(): Meta {
   // z których lotnisk wylotu jest lot do kierunku (mapa pokazuje tylko kierunki z wybranych lotnisk)
   const from = new Map<string, string[]>();
   for (const r of destRows) from.set(r.code, [...(from.get(r.code) ?? []), r.origin]);
+  // dalsze lotniska wylotu (pociągiem do Wiednia, Budapesztu, Pragi, Berlina): ich kierunki też na mapie
+  if (config.farOrigins.length) {
+    const farRows = db
+      .prepare(`SELECT DISTINCT origin, dest AS code FROM fares WHERE provider = 'ryanair-far' AND origin IN (${config.farOrigins.map(() => '?').join(',')})`)
+      .all(...config.farOrigins) as { origin: string; code: string }[];
+    for (const r of farRows) if (!config.origins.includes(r.code)) from.set(r.code, [...(from.get(r.code) ?? []), r.origin]);
+  }
   const geo = (a: NonNullable<ReturnType<typeof airports.get>>) => ({
     code: a.code,
     city: a.city,
@@ -23,11 +35,11 @@ export function buildMeta(): Meta {
   });
   const destinations = [...from.keys()]
     .map((code) => airports.get(code))
-    .filter((a) => a && !config.origins.includes(a.code))
+    .filter((a) => a && !config.origins.includes(a.code) && !config.farOrigins.includes(a.code))
     .map((a) => ({ ...geo(a!), from: from.get(a!.code)!.sort() }))
     .sort((a, b) => a.city.localeCompare(b.city, 'pl'));
   // kierunki tylko z przesiadką: odcinki z lotnisk przesiadkowych do miejsc bez lotu bezpośredniego
-  const direct = new Set(from.keys());
+  const direct = new Set([...from.entries()].filter(([, o]) => o.some((x) => config.origins.includes(x))).map(([c]) => c));
   const viaRows = config.hubs.length
     ? (db
         .prepare(`SELECT DISTINCT origin AS hub, dest AS code FROM fares WHERE provider = 'ryanair-hubs' AND origin IN (${config.hubs.map(() => '?').join(',')})`)
@@ -57,10 +69,23 @@ export function buildMeta(): Meta {
   const last = lastScan();
 
   return {
-    origins: config.origins.flatMap((c) => {
-      const a = airports.get(c);
-      return a ? [{ ...geo(a), extra: !config.homeOrigins.includes(c) }] : [];
-    }),
+    origins: [
+      ...config.origins.flatMap((c) => {
+        const a = airports.get(c);
+        return a ? [{ ...geo(a), extra: !config.homeOrigins.includes(c) }] : [];
+      }),
+      // dalsze lotniska: tylko gdy mamy z nich loty
+      ...config.farOrigins.flatMap((c) => {
+        const a = airports.get(c);
+        const t = TRAINS[c];
+        const has = db.prepare("SELECT 1 FROM fares WHERE provider = 'ryanair-far' AND origin = ? LIMIT 1").get(c);
+        if (!a || !t || !has) return [];
+        const [airportMin, airportPln] = FAR_AIRPORT[c] ?? [30, 20];
+        return [{ ...geo(a), extra: true, far: { krk: t.krk, ktw: t.ktw, station: t.station, airportMin, airportPln } }];
+      }),
+    ],
+    feeds: FEEDS.map((f) => ({ file: f.file, title: f.title })),
+    pairsAt: (db.prepare("SELECT MAX(fetched_at) AS t FROM fares WHERE provider = 'ryanair-pairs'").get() as { t: string | null }).t ?? null,
     destinations,
     viaDestinations,
     countries,

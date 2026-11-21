@@ -14,11 +14,11 @@ import { durationLabel, trainFor, trainLink } from '../../../shared/trains';
 import { upcomingEvents } from '../../../shared/events';
 import { todayPL } from '../../../shared/dates';
 import { SiteHeader } from './SiteHeader';
+import { BestMonths } from './BestMonths';
 
 const SightsStreetMap = lazy(() => import('./SightsStreetMap'));
 import { WatchButton } from './WatchBar';
 
-const MONTHS = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 const allDest = (meta: Meta | null): GeoAirport[] => {
@@ -322,27 +322,7 @@ function CityView({ code, meta }: { code: string; meta: Meta | null }) {
               </ul>
             </div>
           )}
-          {climate && (
-            <div className="rounded-xl border border-line bg-panel p-4">
-              <h2 className="mb-2 text-[13px] font-semibold uppercase tracking-wider text-muted">Pogoda w ciągu roku</h2>
-              <ol className="grid grid-cols-12 items-end gap-0.5" aria-label="Średnia temperatura w dzień w kolejnych miesiącach">
-                {climate.map(([t, rain], m) => (
-                  <li key={m} className="flex flex-col items-center gap-1" title={`${MONTHS[m]}: ${Math.round(t)}°C, ${rain} dni z deszczem`}>
-                    <span className="font-mono text-[10px] tabular-nums text-ink-2">{Math.round(t)}</span>
-                    <span
-                      className="w-full rounded-sm"
-                      style={{
-                        height: `${Math.max(4, Math.min(56, (t + 5) * 1.4))}px`,
-                        background: t >= 25 ? 'var(--amber)' : t >= 15 ? 'var(--green)' : 'var(--cyan-dim)',
-                      }}
-                    />
-                    <span className="text-[10px] text-muted">{MONTHS[m].slice(0, 1)}</span>
-                  </li>
-                ))}
-              </ol>
-              <p className="mt-2 text-[12px] text-muted">Średnia temperatura maksymalna (°C), Open-Meteo 2020–2024.</p>
-            </div>
-          )}
+          {climate && <BestMonths code={CLIMATE[code] ? code : g.code} lat={ap?.lat} lon={ap?.lon} />}
         </aside>
       </div>
     </main>

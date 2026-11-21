@@ -1,0 +1,96 @@
+/**
+ * Jak zmieniała się cena trasy: najtańszy lot w jedną stronę (dowolny termin) w kolejnych dniach obserwacji,
+ * z najniższą i średnią ceną i oceną „najniżej od X dni”. Dane: data/history.json (zapis raz dziennie przy skanie).
+ */
+import { useEffect, useState } from 'react';
+import { fetchHistory } from '../lib/api';
+import { routeTrend, type RouteTrend } from '../../../shared/route-history';
+import { dayShort, money } from '../lib/format';
+
+const W = 640;
+const H = 90;
+
+export const lowLabel = (t: RouteTrend) =>
+  t.allTimeLow ? `najniżej od ${t.lowestForDays} dni obserwacji` : t.lowestForDays != null && t.lowestForDays >= 7 ? `najniżej od ${t.lowestForDays} dni` : null;
+
+export function useRouteTrend(key: string | null) {
+  const [t, setT] = useState<RouteTrend | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    fetchHistory().then((f) => live && setT(routeTrend(f, key)));
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  return t;
+}
+
+export function RouteHistory({ origin, dest }: { origin: string; dest: string }) {
+  const t = useRouteTrend(`${origin}-${dest}`);
+  const [hover, setHover] = useState<number | null>(null);
+  if (!t) return null;
+  const { points } = t;
+  const lo = Math.min(...points.map((p) => p.price)) * 0.92;
+  const hi = Math.max(...points.map((p) => p.price)) * 1.04;
+  const x = (i: number) => (points.length === 1 ? W / 2 : (i / (points.length - 1)) * W);
+  const y = (v: number) => 6 + (H - 12) * (1 - (v - lo) / Math.max(1, hi - lo));
+  const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.price).toFixed(1)}`).join(' ');
+  const minI = points.findIndex((p) => p.day === t.minDay);
+  const hv = hover != null ? points[hover] : null;
+  const low = lowLabel(t);
+  return (
+    <figure className="min-w-0 sm:col-span-2">
+      <figcaption className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+        <span>
+          <span className="font-mono text-[13px] font-semibold text-ink-2">
+            {origin} – {dest}
+          </span>{' '}
+          <span className="text-muted">najtańszy bilet w kolejnych dniach</span>
+        </span>
+        <span className="text-muted">
+          {hv ? (
+            <>
+              {dayShort(hv.day)}: <span className="font-semibold text-ink">{money(hv.price)}</span>
+            </>
+          ) : (
+            <>
+              teraz <span className="font-semibold text-ink">{money(t.now)}</span>, najniżej {money(t.min)}, średnio {money(t.avg)}
+            </>
+          )}
+        </span>
+      </figcaption>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="h-20 w-full touch-none"
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={`Cena trasy ${origin}–${dest} w ostatnich dniach: teraz ${money(t.now)}, najniżej ${money(t.min)}, średnio ${money(t.avg)}`}
+        onPointerLeave={() => setHover(null)}
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          const i = Math.round(((e.clientX - r.left) / r.width) * (points.length - 1));
+          setHover(i >= 0 && i < points.length ? i : null);
+        }}
+      >
+        <line x1={0} x2={W} y1={y(t.avg)} y2={y(t.avg)} stroke="var(--ink-2)" strokeDasharray="4 4" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        <path d={path} fill="none" stroke="var(--cyan)" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+        {hover != null && <line x1={x(hover)} x2={x(hover)} y1={0} y2={H} stroke="var(--line-2)" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
+      </svg>
+      {/* punkty jako HTML: w SVG z preserveAspectRatio="none" kółka by się rozciągały */}
+      <div className="relative -mt-20 h-20" aria-hidden="true">
+        {[minI, points.length - 1].map((i) => (
+          <span
+            key={i}
+            className={`absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full ${i === points.length - 1 ? 'bg-cyan' : 'bg-green'}`}
+            style={{ left: `${(x(i) / W) * 100}%`, top: `${(y(points[i].price) / H) * 100}%` }}
+          />
+        ))}
+      </div>
+      <p className="mt-1 text-[13px] text-muted">
+        Od {dayShort(points[0].day)}: linia przerywana to średnia, zielony punkt to najniższa cena ({dayShort(t.minDay)}).
+        {low && <span className="font-semibold text-green"> Teraz {low}.</span>}
+      </p>
+    </figure>
+  );
+}

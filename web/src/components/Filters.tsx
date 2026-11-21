@@ -393,11 +393,14 @@ export function Filters({
               Powrót na inne lotnisko
             </label>
           )}
-          {extras.length > 0 && (
-            <div className="flex w-full flex-col gap-1.5">
-              <span className="text-[13px] text-muted">Też z okolicznych lotnisk (z kosztem dojazdu)</span>
+          {extras.length > 0 && [
+            { title: 'Też z okolicznych lotnisk (z kosztem dojazdu)', list: extras.filter((o) => !o.far) },
+            { title: 'Dalej, pociągiem: więcej tanich lotów (z kosztem pociągu i dojazdu na lotnisko)', list: extras.filter((o) => o.far) },
+          ].filter((g) => g.list.length).map((g) => (
+            <div key={g.title} className="flex w-full flex-col gap-1.5">
+              <span className="text-[13px] text-muted">{g.title}</span>
               <div className="flex flex-wrap gap-2">
-                {extras.map((o) => {
+                {g.list.map((o) => {
                   const on = value.origins.includes(o.code);
                   const t = transfers[o.code];
                   return (
@@ -423,13 +426,19 @@ export function Filters({
                   );
                 })}
               </div>
-              {!homeSet && (
+              {!homeSet && !g.list[0].far && (
                 <span className="text-[13px] text-muted">
                   Dojazd na te lotniska liczymy z Katowic. Inne miasto wybierzesz w „Twój wyjazd”.
                 </span>
               )}
+              {g.list[0].far && (
+                <span className="text-[13px] text-muted">
+                  Pociąg z Krakowa albo Katowic (najtańszy bilet kupiony wcześniej) i przejazd z dworca na lotnisko, w obie strony
+                  liczony osobno. Rozkład sprawdź przed zakupem.
+                </span>
+              )}
             </div>
-          )}
+          ))}
         </div>
       )}
     </div>

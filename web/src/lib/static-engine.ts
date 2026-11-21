@@ -17,6 +17,8 @@ import { HOTEL_GEO } from '../../../shared/hotel-geo';
 import type { HotelInfo } from '../../../shared/hotels';
 import type { TripSettings } from '../../../shared/trip';
 import { toQuery, type Filters } from './query';
+import { chainIdeas, meetUp as meetUpCalc, multiCity, type ChainQuery, type MeetQuery } from '../../../shared/trips';
+import { addDays } from '../../../shared/dates';
 
 let staticData: Promise<{ meta: Meta; data: Dataset }> | null = null;
 
@@ -66,19 +68,80 @@ function loadHubs(base: string, data: Dataset) {
 
 export const meta = (base: string) => loadStatic(base).then((s) => s.meta);
 
+/** Plik pomocniczy (far.json, pairs.json): kalendarze tras i ewentualnie ich typowe ceny. */
+const side = new Map<string, Promise<{ cal: Dataset['calendars']; baselines: Map<string, number> }>>();
+function loadSide(base: string, name: string) {
+  let p = side.get(name);
+  if (!p) {
+    p = fetch(new URL(`data/${name}`, base), { cache: 'no-cache' })
+      .then((r) => {
+        if (!r.ok) throw new Error(`Nie udało się wczytać danych (${name}, kod ${r.status})`);
+        return r.json() as Promise<HubsFile & { baselines?: Record<string, number> }>;
+      })
+      .then((file) => ({ cal: buildCalendars(decodeFares(file), todayPL()), baselines: new Map(Object.entries(file.baselines ?? {})) }));
+    p.catch(() => side.delete(name));
+    side.set(name, p);
+  }
+  return p;
+}
+
+/**
+ * Zbiór danych z lotami z dalszych lotnisk (Wiedeń, Budapeszt, Praga, Berlin), gdy są wybrane:
+ * kalendarze i typowe ceny dołączone do głównych (bez zmiany głównego zbioru — przesiadki liczone są bez nich).
+ */
+async function withFar(base: string, meta: Meta, data: Dataset, origins: string[]): Promise<Dataset> {
+  const far = new Set(meta.origins.filter((o) => o.far).map((o) => o.code));
+  if (!origins.some((o) => far.has(o))) return data;
+  const f = await loadSide(base, 'far.json');
+  return {
+    ...data,
+    calendars: new Map([...data.calendars, ...f.cal]),
+    baselines: new Map([...data.baselines, ...f.baselines]),
+    connections: undefined,
+  };
+}
+
 export async function deals(base: string, f: Filters, trip: TripSettings | undefined) {
   const { meta, data } = await loadStatic(base);
   if (f.tripType === 'connect') await loadHubs(base, data);
+  const ds = f.tripType === 'connect' ? data : await withFar(base, meta, data, f.origins);
   const t0 = performance.now();
-  const r = findDeals(data, toQuery(f, meta.origins.map((o) => o.code), trip), todayPL());
+  const r = findDeals(ds, toQuery(f, meta.origins.map((o) => o.code), trip), todayPL());
   return { ...r, tookMs: Math.round(performance.now() - t0) };
+}
+
+/** Wycieczki po kilku miastach: gotowe propozycje (bez `stops`) albo trasy przez wybrane miasta. */
+export async function trips(base: string, q: Omit<ChainQuery, 'from' | 'to'> & { from?: string; to?: string }) {
+  const { meta, data } = await loadStatic(base);
+  const pairs = await loadSide(base, 'pairs.json');
+  const ds = await withFar(base, meta, data, q.origins);
+  const today = todayPL();
+  const from = q.from && q.from > today ? q.from : addDays(today, 1);
+  const to = q.to ?? addDays(today, 92);
+  const cities = [...new Set([...pairs.cal.keys()].flatMap((k) => k.split('-')))];
+  if (!q.stops.length) {
+    // gotowe pomysły: tylko miasta za granicą (krajowe przeloty typu Gdańsk dominowałyby listę)
+    const abroad = new Map([...pairs.cal].filter(([k]) => k.split('-').every((c) => ds.airports.get(c)?.countryCode !== 'pl')));
+    return { ideas: chainIdeas(ds.calendars, abroad, q.origins, from, to), results: [], cities };
+  }
+  return { ideas: [], results: multiCity(ds.calendars, pairs.cal, { ...q, from, to }), cities };
+}
+
+/** Wspólny kierunek dla osób z różnych lotnisk. */
+export async function meetUp(base: string, q: Omit<MeetQuery, 'from' | 'to'> & { from?: string; to?: string }) {
+  const { meta, data } = await loadStatic(base);
+  const ds = await withFar(base, meta, data, q.groups.flat());
+  const today = todayPL();
+  const from = q.from && q.from > today ? q.from : addDays(today, 1);
+  const to = q.to ?? addDays(today, 180);
+  return meetUpCalc(ds.calendars, { ...q, from, to }, (c) => ds.airports.get(c)?.countryCode ?? '');
 }
 
 export async function weekends(base: string, f: Filters) {
   const { meta, data } = await loadStatic(base);
   const origins = meta.origins.map((o) => o.code);
   const allowed = f.origins.filter((o) => origins.includes(o));
-  return weekendGrid(data, { origins: allowed.length ? allowed : origins, mixAirports: f.mixAirports, countries: f.countries }, todayPL());
+  return weekendGrid(await withFar(base, meta, data, allowed), { origins: allowed.length ? allowed : origins, mixAirports: f.mixAirports, countries: f.countries }, todayPL());
 }
 
 export async function route(base: string, o: string, d: string, back?: string, backFrom?: string) {
@@ -100,10 +163,11 @@ export async function cheapest(base: string, codes: string[], f: Filters, trip: 
   const { meta, data } = await loadStatic(base);
   const via = new Set((meta.viaDestinations ?? []).filter((d) => !d.from).map((d) => d.code));
   if (codes.some((c) => via.has(c))) await loadHubs(base, data);
+  const farDs = await withFar(base, meta, data, f.origins);
   const out: Record<string, { price: number; total: number | null; id: string; out: string } | null> = {};
   for (const code of codes) {
     const q = toQuery({ ...f, dest: code, tripType: via.has(code) ? 'connect' : 'return', minNights: 2, maxNights: 7, month: '', period: '', out: '', back: '', minDiscount: -100, budget: null, allDates: true, perRoute: 400, limit: 400, sort: 'price' }, meta.origins.map((o) => o.code), trip);
-    const best = findDeals(data, q, todayPL()).deals[0];
+    const best = findDeals(via.has(code) ? data : farDs, q, todayPL()).deals[0];
     out[code] = best ? { price: best.price, total: best.cost?.total ?? null, id: best.id, out: best.outbound.date } : null;
   }
   return out;
@@ -116,11 +180,12 @@ export async function dealById(base: string, id: string, f: Filters, trip: TripS
   const [o, rest] = route.split('-');
   const dest = rest.split('/')[0];
   if (type === 'connect') await loadHubs(base, data);
+  const ds = type === 'connect' ? data : await withFar(base, meta, data, [o]);
   const nights = backDate ? Math.round((Date.parse(backDate) - Date.parse(outDate)) / 864e5) : 1;
   const q = toQuery(
     { ...f, origins: [o], dest, tripType: type as Filters['tripType'], month: '', period: '', out: '', back: '', minNights: nights, maxNights: nights, minDiscount: -100, budget: null, maxPrice: null, countries: [], weekendOnly: false, mixAirports: true, from: outDate, to: outDate, allDates: true, perRoute: 400, limit: 400 },
     meta.origins.map((x) => x.code),
     trip,
   );
-  return findDeals(data, q, todayPL()).deals.find((d) => d.id === id) ?? null;
+  return findDeals(ds, q, todayPL()).deals.find((d) => d.id === id) ?? null;
 }

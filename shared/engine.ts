@@ -80,7 +80,16 @@ export interface Dataset {
   ticketBaselines?: Map<string, number>;
   /** Trasy z przesiadką (liczone przy pierwszym użyciu z kalendarzy z odcinkami z lotnisk przesiadkowych). */
   connections?: { calendars: Calendars; baselines: Map<string, number> };
+  /** Loty z dalszych lotnisk wylotu (Wiedeń, Budapeszt, Praga, Berlin) i ich typowe ceny — osobno, dołączane na żądanie. */
+  far?: Calendars;
+  farBaselines?: Map<string, number>;
+  /** Loty między kierunkami (wycieczki po kilku miastach). */
+  pairs?: Calendars;
 }
+
+/** Dostawcy trzymani poza głównymi kalendarzami (inaczej np. lot X → Wiedeń tworzyłby „przesiadki” do Wiednia). */
+export const FAR_PROVIDER = 'ryanair-far';
+export const PAIRS_PROVIDER = 'ryanair-pairs';
 
 /** connect = tam i z powrotem z przesiadką na osobnych biletach (kierunki bez lotu bezpośredniego). */
 export type TripType = 'return' | 'oneway' | 'openjaw' | 'connect';

@@ -1,7 +1,7 @@
 import { config } from './config.ts';
 import { addDays, todayPL } from './dates.ts';
 import { db, pruneOld, replaceRouteFares, upsertAirport } from './db.ts';
-import { ryanair, ryanairHubs } from './providers/ryanair.ts';
+import { ryanair, ryanairFar, ryanairHubs, ryanairPairs } from './providers/ryanair.ts';
 import { travelpayouts, travelpayoutsConn } from './providers/travelpayouts.ts';
 import type { FlightProvider } from './providers/types.ts';
 import { loadDataset } from './deals.ts';
@@ -9,7 +9,19 @@ import { findDeals, type DealQuery } from '../../shared/engine.ts';
 import { scanHotels, type StayRequest } from './hotels/xotelo.ts';
 
 // kolejność ma znaczenie: przesiadki na końcu, gdy już wiadomo, dokąd są loty bezpośrednie
-export const providers: FlightProvider[] = [ryanair, travelpayouts, ryanairHubs, travelpayoutsConn];
+export const providers: FlightProvider[] = [ryanair, travelpayouts, ryanairHubs, travelpayoutsConn, ryanairFar, ryanairPairs];
+
+/**
+ * Źródła skanowane raz na dobę (dalsze lotniska wylotu, loty między kierunkami) — tylko w pełnym skanie
+ * (bez SKIP_HUBS) i gdy ostatnie dane są starsze niż ~20 h. Oszczędza minuty GitHub Actions.
+ */
+const DAILY = new Set(['ryanair-far', 'ryanair-pairs']);
+function dailyDue(id: string) {
+  if (process.env.SKIP_HUBS === '1') return false;
+  if (process.env.FORCE_DAILY === '1') return true;
+  const t = (db.prepare('SELECT MAX(fetched_at) AS t FROM fares WHERE provider = ?').get(id) as { t: string | null }).t;
+  return !t || Date.now() - Date.parse(t) > 20 * 3600e3;
+}
 
 export interface ScanState {
   running: boolean;
@@ -69,7 +81,11 @@ export async function runScan(log: (m: string) => void = console.log): Promise<{
 
   try {
     for (const p of providers.filter((p) => p.enabled())) {
-      const froms = p === ryanairHubs ? config.hubs : config.origins;
+      if (DAILY.has(p.id) && !dailyDue(p.id)) {
+        log(`${p.label}: pominięte (dane sprzed mniej niż doby)`);
+        continue;
+      }
+      const froms = p === ryanairHubs ? config.hubs : p === ryanairFar ? config.farOrigins : p === ryanairPairs ? ['kierunki'] : config.origins;
       log(`▶ ${p.label}: skanuję ${froms.join(', ')} (${dateFrom} – ${dateTo})`);
       const directDests = new Set(
         (

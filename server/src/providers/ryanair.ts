@@ -83,6 +83,86 @@ export const ryanairHubs: FlightProvider = {
     scanFrom(ctx, config.hubs, (dest) => !ctx.homeAirports.includes(dest) && !ctx.directDests.has(dest)),
 };
 
+/**
+ * Dalsze lotniska wylotu (Wiedeń, Budapeszt, Praga, Berlin) — dojazd pociągiem, więcej tanich lotów.
+ * Skanowane raz na dobę (scanner.ts, DAILY), w obie strony.
+ */
+export const ryanairFar: FlightProvider = {
+  id: 'ryanair-far',
+  label: 'Ryanair (Wiedeń, Budapeszt, Praga, Berlin)',
+  enabled: () => config.farOrigins.length > 0,
+  scan: (ctx) =>
+    scanFrom(ctx, config.farOrigins, (dest) => !ctx.homeAirports.includes(dest) && !config.farOrigins.includes(dest)),
+};
+
+const km = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
+  const r = Math.PI / 180;
+  const h = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lon - a.lon) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+};
+
+/**
+ * Loty między kierunkami (A → B, oba z lotem bezpośrednim z naszych lotnisk) — do wycieczek po kilku miastach:
+ * KTW → A → B → KRK. Tylko odcinki do PAIRS_MAX_KM, na najbliższe PAIRS_HORIZON_DAYS dni, raz na dobę.
+ */
+export const ryanairPairs: FlightProvider = {
+  id: 'ryanair-pairs',
+  label: 'Ryanair (loty między kierunkami)',
+  enabled: () => config.pairs,
+  scan: async (ctx) => {
+    const dests = [...ctx.directDests].filter((d) => !ctx.homeAirports.includes(d) && !config.farOrigins.includes(d));
+    const pos = new Map<string, { lat: number; lon: number }>();
+    const lists = new Map<string, RouteRow[]>();
+    ctx.progress(dests.length, 0);
+    await Promise.all(
+      dests.map(async (a) => {
+        try {
+          const rows = await ctx.run(() => getJson<RouteRow[]>(ROUTES_URL(a)));
+          lists.set(a, rows);
+          for (const r of rows) {
+            const c = r.arrivalAirport.coordinates;
+            if (c) pos.set(r.arrivalAirport.code, { lat: c.latitude, lon: c.longitude });
+          }
+        } catch (e) {
+          ctx.log(`ryanair: trasy z ${a}: ${(e as Error).message}`);
+        } finally {
+          ctx.progress(0, 1);
+        }
+      }),
+    );
+    const want = new Set(dests);
+    const pairs: { a: string; b: string; d: number }[] = [];
+    for (const [a, rows] of lists) {
+      for (const r of rows) {
+        const b = r.arrivalAirport.code;
+        if (r.operator !== 'FR' || r.connectingAirport || !want.has(b) || b === a) continue;
+        const pa = pos.get(a);
+        const pb = pos.get(b);
+        if (!pa || !pb) continue;
+        const d = km(pa, pb);
+        if (d <= config.pairsMaxKm) pairs.push({ a, b, d });
+      }
+    }
+    pairs.sort((x, y) => x.d - y.d);
+    const chosen = pairs.slice(0, config.pairsMax);
+    ctx.log(`ryanair: ${pairs.length} lotów między kierunkami do ${config.pairsMaxKm} km, sprawdzam ${chosen.length}`);
+    const to = new Date(Date.parse(`${ctx.dateFrom}T00:00:00Z`) + (config.pairsHorizonDays - 1) * 864e5).toISOString().slice(0, 10);
+    ctx.progress(chosen.length, 0);
+    await Promise.all(
+      chosen.map(async ({ a, b }) => {
+        try {
+          const fares = await ctx.run(() => fetchCalendar(a, b, ctx.dateFrom, to < ctx.dateTo ? to : ctx.dateTo, ctx.currency));
+          ctx.save({ origin: a, dest: b, fares });
+        } catch (e) {
+          ctx.log(`ryanair: ${a}-${b} błąd: ${(e as Error).message}`);
+        } finally {
+          ctx.progress(0, 1);
+        }
+      }),
+    );
+  },
+};
+
 async function scanFrom(ctx: Parameters<FlightProvider['scan']>[0], froms: string[], keep: (dest: string) => boolean) {
   for (const origin of froms) {
     let routes: RouteRow[];

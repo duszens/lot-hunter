@@ -9,8 +9,9 @@ import App from './App';
 const AirportPage = lazy(() => import('./components/AirportPage'));
 const PlannerPage = lazy(() => import('./components/PlannerPage'));
 const SightsPage = lazy(() => import('./components/SightsPage'));
+const TripsPage = lazy(() => import('./components/TripsPage'));
 const params = new URLSearchParams(location.search);
-const Page = params.has('lotniska') || params.has('lotnisko') ? AirportPage : params.has('planer') ? PlannerPage : params.has('zobacz') ? SightsPage : null;
+const Page = params.has('lotniska') || params.has('lotnisko') ? AirportPage : params.has('planer') ? PlannerPage : params.has('zobacz') ? SightsPage : params.has('wycieczki') ? TripsPage : null;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

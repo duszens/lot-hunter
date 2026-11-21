@@ -13,7 +13,17 @@ import type { GeoAirport, Meta } from '../../shared/static-data.ts';
 import { ALIASES, GUIDE_TITLES, GUIDES, KIND_LABEL, type CityGuide } from '../../shared/sights/index.ts';
 import { wikiInfo } from '../../shared/sights/wiki.ts';
 import { CLIMATE } from '../../shared/climate.ts';
+import { bestSummary, monthRanges, monthsFor, type MonthInfo } from '../../shared/best-months.ts';
+import { cityEn } from '../../shared/city-names.ts';
 
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+const regionEn = (cc: string) => {
+  try {
+    return cc ? regionNames.of(cc.toUpperCase()) : undefined;
+  } catch {
+    return undefined;
+  }
+};
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const zl = (n: number) => `${Math.round(n).toLocaleString('pl-PL')} zł`;
 const local = (o: TransferOption) =>
@@ -41,7 +51,7 @@ a{color:var(--cyan)}header{border-bottom:1px solid var(--line);padding:12px 16px
 header a{color:var(--ink2);text-decoration:none;font-weight:600}
 .sights{list-style:none;padding:0;margin:0;display:grid;gap:14px}.sights li{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden;display:grid;grid-template-columns:180px 1fr}
 .sights img{width:100%;height:100%;object-fit:cover;display:block;min-height:120px}.sights .b{padding:12px 14px}.sights h2{font-size:19px;margin:2px 0 4px}
-.tbl{border-collapse:collapse;width:100%;margin:8px 0 18px;font-size:15px}.tbl th,.tbl td{border-top:1px solid var(--line);padding:6px 8px;text-align:left}.tbl thead th{color:var(--muted);font-weight:600;font-size:13px}
+.best td,.best th{color:var(--ink)}.best th:first-child{color:var(--cyan)}.tbl{border-collapse:collapse;width:100%;margin:8px 0 18px;font-size:15px}.tbl th,.tbl td{border-top:1px solid var(--line);padding:6px 8px;text-align:left}.tbl thead th{color:var(--muted);font-weight:600;font-size:13px}
 h2{font-size:19px;margin:22px 0 6px}.k{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.tip{color:var(--ink2);font-size:14px}.cr{font-size:11px;color:var(--muted)}
 @media(max-width:600px){.sights li{grid-template-columns:1fr}.sights img{aspect-ratio:16/9;height:auto}}header a.brand{color:var(--ink);font-weight:800;font-size:19px}
 main{max-width:860px;margin:0 auto;padding:20px 16px 48px}h1{font-size:28px;line-height:1.2;margin:8px 0 6px}
@@ -54,16 +64,32 @@ main{max-width:860px;margin:0 auto;padding:20px 16px 48px}h1{font-size:28px;line
 .grid ul{list-style:none;padding:0;margin:0 0 8px;break-inside:avoid}.grid li{padding:2px 0}.grid span{color:var(--muted);font-size:14px}
 `;
 
-function page(opts: { title: string; description: string; canonical: string; body: string; depth: number; jsonLd?: unknown }) {
-  const up = opts.depth ? '../' : './';
+function page(opts: {
+  title: string;
+  description: string;
+  canonical: string;
+  body: string;
+  depth: number;
+  jsonLd?: unknown;
+  lang?: 'pl' | 'en';
+  /** Wersje językowe tej strony (hreflang). */
+  alternates?: { lang: string; href: string }[];
+}) {
+  const up = '../'.repeat(opts.depth) || './';
+  const en = opts.lang === 'en';
+  const nav = en
+    ? `<a class="brand" href="${up}">Lot Hunter</a><a href="${up}en/flights.html">Cheap flights from Krakow &amp; Katowice</a><a href="${up}">Deals (Polish)</a>`
+    : `<a class="brand" href="${up}">Lot Hunter</a><a href="${up}">Okazje lotnicze</a><a href="${up}?planer">Planer podróży</a><a href="${up}?wycieczki">Wycieczki</a><a href="${up}zobacz.html">Co zobaczyć</a><a href="${up}loty.html">Kierunki</a><a href="${up}lotniska.html">Z lotniska do miasta</a>`;
   return `<!doctype html>
-<html lang="pl">
+<html lang="${en ? 'en' : 'pl'}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(opts.title)}</title>
 <meta name="description" content="${esc(opts.description)}">
 <link rel="canonical" href="${esc(opts.canonical)}">
+${(opts.alternates ?? []).map((x) => `<link rel="alternate" hreflang="${x.lang}" href="${esc(x.href)}">`).join('\n')}
+<link rel="alternate" type="application/rss+xml" title="Lot Hunter" href="${esc(new URL(`${up}rss.xml`, opts.canonical).href)}">
 <link rel="icon" href="${up}favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#0e151c">
 <meta property="og:type" content="article">
@@ -76,7 +102,7 @@ function page(opts: { title: string; description: string; canonical: string; bod
 ${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd).replace(/</g, '\\u003c')}</script>` : ''}
 </head>
 <body>
-<header><a class="brand" href="${up}">Lot Hunter</a><a href="${up}">Okazje lotnicze</a><a href="${up}?planer">Planer podróży</a><a href="${up}zobacz.html">Co zobaczyć</a><a href="${up}loty.html">Kierunki</a><a href="${up}lotniska.html">Z lotniska do miasta</a></header>
+<header>${nav}</header>
 <main>
 ${opts.body}
 </main>
@@ -84,6 +110,37 @@ ${opts.body}
 </html>
 `;
 }
+
+/** Tabela „Kiedy jechać”: 12 miesięcy z oceną, najlepsze wyróżnione. */
+function monthsTable(rows: MonthInfo[], en = false) {
+  const names = en
+    ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+    : ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
+  const sea = rows.some((r) => r.sea != null);
+  const head = en
+    ? `<th>month</th><th>°C by day</th><th>rainy days</th><th>sun</th>${sea ? '<th>sea °C</th>' : ''}<th>score</th>`
+    : `<th>miesiąc</th><th>°C w dzień</th><th>dni z deszczem</th><th>słońce</th>${sea ? '<th>morze °C</th>' : ''}<th>ocena</th>`;
+  const body = rows
+    .map(
+      (r) =>
+        `<tr${r.best ? ' class="best"' : ''}><th>${names[r.month]}${r.best ? ' ★' : ''}</th><td>${Math.round(r.tmax)}</td><td>${r.rainDays}</td><td>${String(r.sunHours).replace('.', en ? '.' : ',')} h</td>${
+          sea ? `<td>${r.sea != null ? Math.round(r.sea) : '—'}</td>` : ''
+        }<td>${r.score}</td></tr>`,
+    )
+    .join('');
+  return `<table class="tbl"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+const bestSummaryEn = (rows: MonthInfo[]) => {
+  const best = rows.filter((r) => r.best);
+  const t = Math.round(best.reduce((a, r) => a + r.tmax, 0) / best.length);
+  const names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const ranges = monthRanges(best.map((r) => r.month), true)
+    .split(', ')
+    .map((x) => x.split('–').map((m) => names[MONTHS_PL.indexOf(m)] ?? m).join('–'))
+    .join(', ');
+  return `Best time to visit: ${ranges} (around ${t}°C by day${best.some((r) => r.sea != null && r.sea >= 21) ? ', warm sea' : ''}).`;
+};
 
 /** Najtańszy lot w jedną stronę z naszych głównych lotnisk do kierunku (zł) i skąd. */
 function cheapestFlight(data: Dataset, code: string, homes: string[]) {
@@ -251,6 +308,10 @@ function writeGuidePages(outRoot: string, site: string, dests: GeoAirport[], dat
 <a class="btn ghost" href="../?zobacz=${a.code}">Wersja interaktywna z mapą</a>
 </div>
 ${flight ? `<p>Loty (${esc(city)}): od <b>${zl(flight.price)}</b> w jedną stronę z ${FROM[flight.from] ?? flight.from}. <a href="../?cel=${a.code}">Zobacz okazje</a>.</p>` : ''}
+${(() => {
+  const m = monthsFor(CLIMATE[a.code] ? a.code : g.code, a.lat, a.lon);
+  return m ? `<p><b>Kiedy jechać.</b> ${esc(bestSummary(m))}${flight ? ` <a href="../loty/${a.code.toLowerCase()}.html">Pogoda i ceny lotów w każdym miesiącu</a>.` : ''}</p>` : '';
+})()}
 <ol class="sights">
 ${items}
 </ol>
@@ -322,8 +383,10 @@ const FROM_CITY: Record<string, string> = { KTW: 'Katowice', KRK: 'Kraków' };
  */
 function writeRoutePages(outRoot: string, site: string, dests: GeoAirport[], data: Dataset, homes: string[], meta: Meta): string[] {
   mkdirSync(resolve(outRoot, 'loty'), { recursive: true });
+  mkdirSync(resolve(outRoot, 'en', 'flights'), { recursive: true });
   const urls: string[] = [];
   const index: { a: GeoAirport; min: number }[] = [];
+  const indexEn: { a: GeoAirport; min: number; city: string; country: string }[] = [];
   const asof = meta.lastScan ? new Date(meta.lastScan.finishedAt).toLocaleDateString('pl-PL') : 'niedawno';
   for (const a of dests) {
     const per = homes
@@ -343,8 +406,14 @@ function writeRoutePages(outRoot: string, site: string, dests: GeoAirport[], dat
       .map((ym) => ({ ym, v: Math.min(...per.map((x) => minIn(x.cal, ym) ?? Infinity)) }))
       .sort((p, q) => p.v - q.v)[0];
     const clim = CLIMATE[a.code];
+    const months12 = monthsFor(a.code, a.lat, a.lon);
     const slug = a.code.toLowerCase();
     const url = `${site}/loty/${slug}.html`;
+    const urlEn = `${site}/en/flights/${slug}.html`;
+    const alternates = [
+      { lang: 'pl', href: url },
+      { lang: 'en', href: urlEn },
+    ];
     urls.push(url);
     const fromNames = per.map((x) => (x.h === 'KTW' ? 'Katowic' : 'Krakowa')).join(' i ');
     const title = `Tanie loty z ${fromNames} do: ${a.city} — od ${zl(min)} | Lot Hunter`;
@@ -382,8 +451,11 @@ ${rows}
 </tbody></table>
 <h2>Najtańsze terminy</h2>
 <ul>${best}</ul>
+${months12 ? `<h2>Kiedy jechać</h2>
+<p>${esc(bestSummary(months12))}</p>
+${monthsTable(months12)}` : ''}
 ${guide ? `<p>Co zobaczyć na miejscu: ${esc(guide.sights.slice(0, 4).map((x) => x.name).join(', '))}. <a href="../zobacz/${guide.code.toLowerCase()}.html">Przewodnik</a>.</p>` : ''}
-<p><a href="../lotnisko/${slug}.html">Jak dojechać z lotniska do centrum</a></p>
+<p><a href="../lotnisko/${slug}.html">Jak dojechać z lotniska do centrum</a> · <a href="../en/flights/${slug}.html" hreflang="en">English</a></p>
 <p class="note">Ceny za osobę w jedną stronę, bez bagażu rejestrowanego, najtańszy lot dnia (Ryanair i inni). Pogoda: średnia temperatura maksymalna w dzień (Open-Meteo 2020–2024).</p>`;
     const jsonLd = {
       '@context': 'https://schema.org',
@@ -393,8 +465,85 @@ ${guide ? `<p>Co zobaczyć na miejscu: ${esc(guide.sights.slice(0, 4).map((x) =>
         { '@type': 'ListItem', position: 2, name: a.city, item: url },
       ],
     };
-    writeFileSync(resolve(outRoot, 'loty', `${slug}.html`), page({ title, description: description.slice(0, 300), canonical: url, body, depth: 1, jsonLd }));
+    writeFileSync(resolve(outRoot, 'loty', `${slug}.html`), page({ title, description: description.slice(0, 300), canonical: url, body, depth: 1, jsonLd, alternates }));
+
+    // wersja angielska (dla obcokrajowców mieszkających w Krakowie i na Śląsku)
+    urls.push(urlEn);
+    const cityE = cityEn(a.city);
+    const countryE = regionEn(a.countryCode) ?? a.country;
+    const fromE = per.map((x) => (x.h === 'KTW' ? 'Katowice' : 'Krakow')).join(' and ');
+    const fromCityE = (h: string) => (h === 'KTW' ? 'Katowice' : h === 'KRK' ? 'Krakow' : h);
+    const monthsEn = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const plnEur = meta.fx?.de?.rate ? (n: number) => ` (≈ €${Math.round(n / meta.fx!.de!.rate)})` : () => '';
+    const rowsEn = months
+      .map((ym) => {
+        const m = Number(ym.slice(5)) - 1;
+        const cells = per.map((x) => {
+          const v = minIn(x.cal, ym);
+          return `<td>${v == null ? '—' : `${v === min ? '<b>' : ''}${Math.round(v)} PLN${v === min ? '</b>' : ''}`}</td>`;
+        });
+        return `<tr><th>${monthsEn[m]} ${ym.slice(0, 4)}</th>${cells.join('')}<td>${clim ? `${Math.round(clim[m][0])}°C` : '—'}</td></tr>`;
+      })
+      .join('\n');
+    const bestEn = all
+      .slice(0, 6)
+      .map((f) => `<li>${new Date(`${f.date}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' })} from ${fromCityE(f.h)}: <b>${Math.round(f.price)} PLN</b>${plnEur(f.price)}</li>`)
+      .join('');
+    const bodyEn = `
+<p class="note"><a href="../../en/flights.html">All destinations</a> › ${esc(countryE)}</p>
+<h1>Cheap flights to ${esc(cityE)} from ${esc(fromE)}</h1>
+<p class="lead">Cheapest one-way flight: <b>${Math.round(min)} PLN</b>${plnEur(min)} from ${esc(fromCityE(all[0].h))}. Usually cheapest in ${monthsEn[Number(cheapestMonth.ym.slice(5)) - 1]}. Prices checked ${meta.lastScan ? new Date(meta.lastScan.finishedAt).toLocaleDateString('en-GB') : 'recently'}, updated every 2 hours.</p>
+<div class="cta">
+<a class="btn primary" href="../../?cel=${a.code}&amp;rabat=-100&amp;sort=price">All dates with hotels (site in Polish)</a>
+<a class="btn ghost" href="../../loty/${slug}.html" hreflang="pl">Polska wersja</a>
+</div>
+<h2>Cheapest flight each month</h2>
+<table class="tbl"><thead><tr><th>month</th>${per.map((x) => `<th>from ${esc(fromCityE(x.h))}</th>`).join('')}<th>weather</th></tr></thead><tbody>
+${rowsEn}
+</tbody></table>
+<h2>Cheapest dates</h2>
+<ul>${bestEn}</ul>
+${months12 ? `<h2>When to go</h2>
+<p>${esc(bestSummaryEn(months12))}</p>
+${monthsTable(months12, true)}` : ''}
+<p class="note">One-way prices per person in Polish złoty (PLN), without checked baggage, cheapest flight of the day (Ryanair and others). Weather: average daily maximum (Open-Meteo 2020–2024).</p>`;
+    writeFileSync(
+      resolve(outRoot, 'en', 'flights', `${slug}.html`),
+      page({
+        lang: 'en',
+        title: `Cheap flights from ${fromE} to ${cityE} — from ${Math.round(min)} PLN | Lot Hunter`,
+        description: `Flights from ${fromE} to ${cityE} (${countryE}) from ${Math.round(min)} PLN one way. Cheapest month, prices for every month, cheapest dates and the best time to visit.`,
+        canonical: urlEn,
+        body: bodyEn,
+        depth: 2,
+        alternates,
+      }),
+    );
+    indexEn.push({ a, min, city: cityE, country: countryE });
   }
+  indexEn.sort((x, y) => x.country.localeCompare(y.country, 'en') || x.city.localeCompare(y.city, 'en'));
+  const byCountryEn = new Map<string, typeof indexEn>();
+  for (const x of indexEn) byCountryEn.set(x.country, [...(byCountryEn.get(x.country) ?? []), x]);
+  writeFileSync(
+    resolve(outRoot, 'en', 'flights.html'),
+    page({
+      lang: 'en',
+      title: `Cheap flights from Krakow and Katowice — ${indexEn.length} destinations with prices | Lot Hunter`,
+      description: 'All direct flight destinations from Krakow (KRK) and Katowice (KTW) with the lowest one-way price in the coming months.',
+      canonical: `${site}/en/flights.html`,
+      depth: 1,
+      alternates: [
+        { lang: 'pl', href: `${site}/loty.html` },
+        { lang: 'en', href: `${site}/en/flights.html` },
+      ],
+      body: `<h1>Cheap flights from Krakow and Katowice</h1>
+<p class="lead">${indexEn.length} direct destinations. Lowest one-way price in the coming months (in PLN), updated every 2 hours. The interactive deal finder is in Polish: <a href="../">lot-hunter.xyz</a>.</p>
+<div class="grid">${[...byCountryEn.entries()]
+        .map(([c, xs]) => `<ul><h2>${esc(c)}</h2>${xs.map(({ a, min, city }) => `<li><a href="flights/${a.code.toLowerCase()}.html">${esc(city)}</a> <span>from ${Math.round(min)} PLN</span></li>`).join('')}</ul>`)
+        .join('\n')}</div>`,
+    }),
+  );
+  urls.push(`${site}/en/flights.html`);
   index.sort((x, y) => x.a.country.localeCompare(y.a.country, 'pl') || x.a.city.localeCompare(y.a.city, 'pl'));
   const byCountry = new Map<string, typeof index>();
   for (const x of index) byCountry.set(x.a.country, [...(byCountry.get(x.a.country) ?? []), x]);
@@ -405,6 +554,10 @@ ${guide ? `<p>Co zobaczyć na miejscu: ${esc(guide.sights.slice(0, 4).map((x) =>
       description: `Wszystkie kierunki lotów bezpośrednich z Katowic i Krakowa z najniższą ceną w najbliższych miesiącach.`,
       canonical: `${site}/loty.html`,
       depth: 0,
+      alternates: [
+        { lang: 'pl', href: `${site}/loty.html` },
+        { lang: 'en', href: `${site}/en/flights.html` },
+      ],
       body: `<h1>Kierunki z Katowic i Krakowa</h1>
 <p class="lead">${index.length} kierunków lotów bezpośrednich. Przy każdym najniższa cena w jedną stronę w najbliższych miesiącach (sprawdzone ${asof}).</p>
 <div class="grid">${[...byCountry.entries()]

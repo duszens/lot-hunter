@@ -22,6 +22,7 @@ import { diffDays } from '../../../shared/dates';
 import { PriceChart } from './PriceChart';
 import { DealExtras } from './DealExtras';
 import { RouteMatrix } from './RouteMatrix';
+import { RouteHistory } from './RouteHistory';
 
 /** Link do podstrony „Z lotniska do miasta” (opcjonalnie z trasą do hotelu). */
 export const airportLink = (code: string, hotel?: { name: string; lat: number | null; lon: number | null }) => {
@@ -94,6 +95,17 @@ function priceAdvice(d: Deal): { tone: 'good' | 'wait' | 'info'; text: string } 
     return { tone: 'good', text: `Najniższa cena tych lotów, odkąd je obserwujemy (${daysLabel(watched)}).` };
   }
   return { tone: 'info', text: 'Obserwujemy te loty od niedawna — historia cen będzie dokładniejsza za kilka dni.' };
+}
+
+/** Od ilu dni te konkretne loty nie były tańsze (null = były już tańsze albo obserwujemy je krócej niż tydzień). */
+export function lowestSince(d: Deal): number | null {
+  const legs = [d.outbound, ...(d.inbound ? [d.inbound] : [])];
+  const minSeen = legs.reduce((s, l) => s + (l.minSeen ?? l.price), 0);
+  if (minSeen < d.price - 1) return null;
+  const firsts = legs.map((l) => l.firstSeen).filter((x): x is string => Boolean(x)).sort();
+  if (firsts.length < legs.length) return null;
+  const days = diffDays(firsts[firsts.length - 1], new Date().toISOString().slice(0, 10));
+  return days >= 7 ? days : null;
 }
 
 function ShareButton({ deal: d }: { deal: Deal }) {
@@ -653,6 +665,11 @@ export function DealRow({
           <span className="mt-1.5 block text-[13px] text-muted">
             zwykle <s className="tabular-nums">{money(d.typicalPrice)}</s>
           </span>
+          {lowestSince(d) != null && (
+            <span className="mt-1 block text-[13px] font-semibold text-green" title="Te loty nie były tańsze, odkąd je obserwujemy">
+              najniżej od {lowestSince(d)} dni
+            </span>
+          )}
           {d.priceDrop >= 5 && (
             <span className="mt-1 flex items-center justify-end gap-1 text-[13px] font-semibold text-amber">
               <TrendingDown size={13} aria-hidden="true" />
@@ -704,6 +721,7 @@ export function DealRow({
           <DealExtras deal={d} />
 
           <div className="grid gap-5 sm:grid-cols-2">
+            {d.tripType !== 'connect' && <RouteHistory origin={d.origin.code} dest={d.destination.code} />}
             {err && <p className="text-sm text-muted">Nie udało się wczytać kalendarza cen: {err}</p>}
             {!cal && !err && <div className="h-32 animate-pulse rounded-lg bg-panel-3 sm:col-span-2" />}
             {cal && (

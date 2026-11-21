@@ -19,6 +19,8 @@ import { config } from './config.ts';
 import { writeShareCards } from './share.ts';
 import { fetchFx } from './fx.ts';
 import { writeSeoPages } from './seo.ts';
+import { writeFeeds } from './feeds.ts';
+import { backfill, recordToday, writeHistory } from './route-history.ts';
 
 const outIdx = process.argv.indexOf('--out');
 const outDir = resolve(outIdx > 0 ? process.argv[outIdx + 1] : resolve(ROOT, 'web/dist'), 'data');
@@ -73,6 +75,37 @@ try {
 } catch (e) {
   console.error(`✖ Karty udostępniania: ${(e as Error).message}`);
 }
+
+// historia ceny trasy (dzienny zapis + odtworzenie brakujących dni z historii zmian)
+try {
+  const histOrigins = [...config.origins, ...config.farOrigins];
+  const n = backfill(today, histOrigins);
+  recordToday(today, histOrigins);
+  const h = writeHistory(outDir, today, histOrigins);
+  console.log(`✔ Historia cen tras: ${h.routes} tras, ${h.days} dni${n ? ` (odtworzono ${n} wpisów)` : ''}, ${Math.round(h.bytes / 1024)} KB`);
+} catch (e) {
+  console.error(`✖ Historia cen tras: ${(e as Error).message}`);
+}
+
+// kanały RSS i okazja dnia
+try {
+  meta.dealOfDay = writeFeeds(resolve(outDir, '..'), dataset, today, SITE_URL, meta.shared ?? []);
+  console.log(`✔ Kanały RSS; okazja dnia: ${meta.dealOfDay ? `${meta.dealOfDay.city} ${meta.dealOfDay.price} zł` : 'brak'}`);
+} catch (e) {
+  console.error(`✖ RSS: ${(e as Error).message}`);
+}
+
+// dalsze lotniska wylotu (pociągiem) i loty między kierunkami — osobne pliki, wczytywane na żądanie
+const sideFile = (cal: typeof dataset.calendars | undefined, name: string, baselines?: Map<string, number>) => {
+  const f = encodeStatic({ ...dataset, calendars: cal ?? new Map(), baselines: baselines ?? new Map() }, meta);
+  const out: HubsFile & { baselines?: Record<string, number> } = { version: 1, generatedAt: f.generatedAt, providers: f.providers, routes: f.routes };
+  if (baselines) out.baselines = f.baselines;
+  const j = JSON.stringify(out);
+  writeFileSync(resolve(outDir, name), j);
+  return `${Object.keys(f.routes).length} tras, gzip ${Math.round(gzipSync(j).length / 1024)} KB`;
+};
+console.log(`✔ far.json: ${sideFile(dataset.far, 'far.json', dataset.farBaselines)}`);
+console.log(`✔ pairs.json: ${sideFile(dataset.pairs, 'pairs.json')}`);
 
 // plik główny: trasy z/do naszych lotnisk; odcinki z lotnisk przesiadkowych osobno (wczytywane na żądanie)
 const file = encodeStatic(dataset, meta, (key) => isHomeRoute(key, config.origins));

@@ -58,7 +58,11 @@ export function loadDataset(today = todayPL()): Dataset {
   }));
   // bilety z przesiadką trzymamy osobno: nie mogą „podmienić” lotu bezpośredniego na tej samej trasie
   const isTicket = (f: { provider: string }) => f.provider === engine.TICKET_PROVIDER;
-  const calendars = engine.buildCalendars(fares.filter((f) => !isTicket(f)), today);
+  const isFar = (f: { provider: string }) => f.provider === engine.FAR_PROVIDER;
+  const isPair = (f: { provider: string }) => f.provider === engine.PAIRS_PROVIDER;
+  const calendars = engine.buildCalendars(fares.filter((f) => !isTicket(f) && !isFar(f) && !isPair(f)), today);
+  const far = engine.buildCalendars(fares.filter(isFar), today);
+  const pairs = engine.buildCalendars(fares.filter(isPair), today);
   const tickets = engine.buildCalendars(fares.filter(isTicket), today);
   const since = new Date(Date.now() - 120 * 864e5).toISOString();
   const history = db
@@ -69,7 +73,10 @@ export function loadDataset(today = todayPL()): Dataset {
     calendars,
     tickets,
     ticketBaselines: engine.computeBaselines(tickets, history.filter(isTicket)),
-    baselines: engine.computeBaselines(calendars, history.filter((h) => !isTicket(h))),
+    baselines: engine.computeBaselines(calendars, history.filter((h) => !isTicket(h) && !isFar(h) && !isPair(h))),
+    far,
+    farBaselines: engine.computeBaselines(far, history.filter(isFar)),
+    pairs,
     hotels: loadHotelData(today),
     homeAirports: config.origins,
   };

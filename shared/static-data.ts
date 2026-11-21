@@ -24,6 +24,27 @@ export interface GeoAirport {
   via?: string[];
   /** Kierunek z biletem z przesiadką (jedna rezerwacja u przewoźnika). */
   ticket?: boolean;
+  /**
+   * Dalsze lotnisko wylotu (Wiedeń, Budapeszt, Praga, Berlin): dojazd pociągiem z Krakowa i Katowic
+   * [minuty, cena od (zł)] plus dojazd z dworca na lotnisko. Loty z tych lotnisk są w data/far.json.
+   */
+  far?: { krk: [number, number] | null; ktw: [number, number] | null; station: string; airportMin: number; airportPln: number };
+}
+
+/** Okazja dnia (wybierana przy eksporcie, ta sama przez cały dzień). */
+export interface DealOfDay {
+  day: string;
+  id: string;
+  city: string;
+  countryCode: string;
+  origin: string;
+  price: number;
+  typical: number;
+  discount: number;
+  out: string;
+  back: string | null;
+  tmax: number | null;
+  perPerson: number | null;
 }
 
 export interface ScanState {
@@ -56,6 +77,12 @@ export interface Meta {
   fullScanAt?: string | null;
   /** Kierunki dostępne tylko z przesiadką (via = lotniska przesiadkowe); odcinki w pliku data/hubs.json. */
   viaDestinations?: GeoAirport[];
+  /** Okazja dnia. */
+  dealOfDay?: DealOfDay | null;
+  /** Kanały RSS (plik → tytuł). */
+  feeds?: { file: string; title: string }[];
+  /** Lotniska z lotami między kierunkami (wycieczki po kilku miastach), plik data/pairs.json. */
+  pairsAt?: string | null;
 }
 
 export interface FxInfo {

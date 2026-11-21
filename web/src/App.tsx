@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Dices, Landmark, Map as MapIcon, PlaneLanding, RefreshCw, Route, Table2, X } from 'lucide-react';
+import { Dices, Landmark, Map as MapIcon, PlaneLanding, RefreshCw, Route, Rss, Table2, Waypoints, X } from 'lucide-react';
 import {
   SORT_KEYS,
   STATIC,
@@ -25,6 +25,8 @@ import { RouteMap } from './components/RouteMap';
 import { NAV } from './components/SiteHeader';
 import { WatchBar } from './components/WatchBar';
 import { CompareDock } from './components/Compare';
+import { QuickBar } from './components/QuickBar';
+import { SinceLastVisit } from './components/SinceLastVisit';
 
 const DEFAULTS: F = {
   origins: ['KTW', 'KRK'],
@@ -36,6 +38,7 @@ const DEFAULTS: F = {
   out: '',
   back: '',
   flex: 0,
+  soon: false,
   countries: [],
   dest: '',
   maxPrice: null,
@@ -67,6 +70,7 @@ function readUrl(): F {
     out: p.get('wylot') ?? '',
     back: p.get('powrot') ?? '',
     flex: n('flex', 0),
+    soon: p.get('wkrotce') === '1',
     countries: p.get('kraj')?.split(',').filter(Boolean) ?? [],
     dest: p.get('cel') ?? '',
     maxPrice: p.has('max') ? n('max', 0) || null : null,
@@ -94,6 +98,7 @@ function writeUrl(f: F, view: View) {
   if (f.out) p.set('wylot', f.out);
   if (f.back) p.set('powrot', f.back);
   if (f.flex) p.set('flex', String(f.flex));
+  if (f.soon) p.set('wkrotce', '1');
   if (f.countries.length) p.set('kraj', f.countries.join(','));
   if (f.dest) p.set('cel', f.dest);
   if (f.maxLeave != null) p.set('urlop', String(f.maxLeave));
@@ -523,6 +528,31 @@ export default function App() {
           </div>
 
           <div className="space-y-3 border-b border-line px-4 py-3 sm:px-5">
+            <QuickBar
+              meta={meta}
+              filters={filters}
+              defaults={DEFAULTS}
+              onChange={(f) => {
+                setFilters(f);
+                setOpenId(null);
+              }}
+              onOpenDeal={(id) => {
+                const hit = deals.find((d) => d.id === id);
+                if (hit) {
+                  setOpenId(id);
+                  requestAnimationFrame(() => document.getElementById(dealDomId(id))?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' }));
+                } else setPending({ id, tried: false });
+              }}
+            />
+            <SinceLastVisit
+              deals={deals}
+              filters={filters}
+              loaded={loaded && !loading}
+              onOpen={(d) => {
+                setOpenId(d.id);
+                requestAnimationFrame(() => document.getElementById(dealDomId(d.id))?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' }));
+              }}
+            />
             {STATIC && (
               <WatchBar
                 filters={filters}
@@ -712,7 +742,29 @@ export default function App() {
                 <PlaneLanding size={15} aria-hidden="true" />
                 Z lotniska do miasta: dojazdy, czas i ceny biletów
               </a>
+              <a href="?wycieczki" className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-cyan hover:underline">
+                <Waypoints size={15} aria-hidden="true" />
+                Wycieczki: kilka miast w jednej podróży i wspólny kierunek ze znajomymi
+              </a>
             </p>
+            {meta?.feeds && meta.feeds.length > 0 && (
+              <p>
+                <span className="inline-flex items-center gap-1 font-semibold text-ink-2">
+                  <Rss size={13} className="text-amber" aria-hidden="true" /> Okazje w czytniku RSS.
+                </span>{' '}
+                Dodaj kanał do Feedly, Inoreadera albo aplikacji na telefonie — nowe okazje i spadki cen pojawią się same (przez IFTTT
+                także na Telegramie czy w e-mailu):{' '}
+                {meta.feeds.map((f, i) => (
+                  <span key={f.file}>
+                    {i > 0 && ', '}
+                    <a href={f.file} className="text-cyan hover:underline">
+                      {f.title.replace(/^Lot Hunter — /, '')}
+                    </a>
+                  </span>
+                ))}
+                .
+              </p>
+            )}
             <p>
               <span className="font-semibold text-ink-2">Jak liczymy okazje.</span> Dla każdej trasy wyznaczamy typową cenę
               z kalendarza na najbliższe miesiące i historii zmian. Pokazujemy terminy tańsze od niej co najmniej o

@@ -103,20 +103,48 @@ export function flightEvent(
       .join('\n'),
     url: link ?? undefined,
     alarms: [
-      { minutes: 24 * 60, text: 'Odprawa online — jutro lot' },
       { minutes: 3 * 60, text: 'Za 3 godziny wylot — czas na lotnisko' },
     ],
   };
 }
 
-/** Okazja → wydarzenia: oba loty i nocleg (gdy jest hotel na dokładne daty). */
+/** Strony odprawy online przewoźników. */
+const CHECKIN: Record<string, string> = {
+  Ryanair: 'https://www.ryanair.com/pl/pl/check-in',
+  'Wizz Air': 'https://wizzair.com/pl-pl/#/check-in',
+  LOT: 'https://www.lot.com/pl/pl/odprawa-online',
+};
+
+/**
+ * Odprawa online jako osobne wydarzenie: 24 h przed wylotem (od tej chwili u tanich linii bezpłatna),
+ * z przypomnieniem o czasie i linkiem do strony przewoźnika. Bez godziny lotu — nie da się jej wyznaczyć.
+ */
+export function checkInEvent(flight: IcsEvent, leg: Leg): IcsEvent {
+  const start = (flight.start as number) - 24 * 3600_000;
+  const url = (leg.carrier && CHECKIN[leg.carrier]) || CHECKIN.Ryanair;
+  return {
+    uid: `odprawa-${leg.from}-${leg.to}-${leg.date}`,
+    title: `✅ Odprawa online: ${leg.from}–${leg.to}${leg.carrier ? ` (${leg.carrier})` : ''}`,
+    start,
+    end: start + 15 * 60_000,
+    description: [
+      'Od teraz odprawa online jest bezpłatna (u Ryanair od 24 h przed wylotem; z płatnym miejscem nawet 60 dni wcześniej).',
+      'Karta pokładowa w aplikacji przewoźnika albo wydrukowana. Na lotnisku bez odprawy online — dodatkowa opłata.',
+      `Odprawa: ${url}`,
+    ].join('\n'),
+    url,
+    alarms: [{ minutes: 0, text: 'Odprawa online jest już otwarta' }],
+  };
+}
+
+/** Okazja → wydarzenia: oba loty (z odprawą online) i nocleg (gdy jest hotel na dokładne daty). */
 export function dealEvents(d: Deal): IcsEvent[] {
   const ev: IcsEvent[] = [];
   const out = flightEvent(d.outbound, d.origin, d.destination, d.distanceKm, d.bookLink ?? d.outbound.link);
-  if (out) ev.push(out);
+  if (out) ev.push(checkInEvent(out, d.outbound), out);
   if (d.inbound) {
     const back = flightEvent(d.inbound, d.returnFrom ?? d.destination, d.returnTo ?? d.origin, d.distanceKm, d.inbound.link ?? d.bookLink);
-    if (back) ev.push(back);
+    if (back) ev.push(checkInEvent(back, d.inbound), back);
   }
   if (d.stay) {
     const h = d.hotel?.exact ? d.hotel.offers[0] : null;

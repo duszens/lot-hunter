@@ -4,10 +4,14 @@
 AddType text/javascript .mjs
 # aplikacja instalowalna (PWA)
 AddType application/manifest+json .webmanifest
+# kanały RSS z okazjami (rss.xml, rss-ktw.xml…)
+<FilesMatch "^rss[a-z0-9-]*\.xml$">
+  ForceType application/rss+xml
+</FilesMatch>
 
 # kompresja (plik z cenami ~1,7 MB → ~0,3 MB)
 <IfModule mod_deflate.c>
-  AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json image/svg+xml application/xml text/plain
+  AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json image/svg+xml application/xml application/rss+xml text/plain
 </IfModule>
 
 <IfModule mod_headers.c>
@@ -21,7 +25,7 @@ AddType application/manifest+json .webmanifest
   Header always set Permissions-Policy "camera=(), microphone=(), payment=(), usb=()"
 
   # dane i strona główna: zawsze sprawdzaj, czy jest nowsza wersja
-  <FilesMatch "(\.(html|json|webmanifest)|^sw\.js)$">
+  <FilesMatch "(\.(html|json|webmanifest|xml)|^sw\.js)$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
   # pliki z hashem w nazwie nigdy się nie zmieniają
