@@ -5,6 +5,9 @@ import { meetUp, multiCity } from '../../shared/trips.ts';
 import { parseTrip } from '../../shared/nl-search.ts';
 import { routeTrend } from '../../shared/route-history.ts';
 import { monthRanges, monthsFor } from '../../shared/best-months.ts';
+import { bagPrice, parkingCost, tripCost } from '../../shared/trip.ts';
+import { schoolBreaks } from '../../shared/school.ts';
+import { leadAdvice } from '../../shared/route-history.ts';
 
 const f = (origin: string, dest: string, date: string, price: number): Fare => ({
   provider: 'ryanair', origin, dest, date, depTime: `${date}T10:00`, arrTime: `${date}T12:00`, price, prevPrice: null, carrier: 'Ryanair', link: null,
@@ -56,4 +59,34 @@ test('najlepsze miesiące', () => {
   assert.equal(m.length, 12);
   assert.ok(m.some((r) => r.best));
   assert.equal(monthRanges([11, 0, 1, 5]), 'cze, gru–lut');
+});
+
+test('bagaż wg długości trasy i sezonu, parking', () => {
+  assert.equal(bagPrice('checked', 600, '2027-03-10'), 95);
+  assert.equal(bagPrice('checked', 3000, '2027-07-10'), 220);
+  assert.equal(bagPrice('none', 3000), 0);
+  assert.equal(parkingCost(15, 7), 81);
+  const c = tripCost({ people: 2, bagCost: 0, bag: 'cabin', transfer: { KTW: 20 }, parking: { KTW: 15 } }, 300, [
+    { from: 'KTW', to: 'AGP', date: '2027-03-01' },
+    { from: 'AGP', to: 'KTW', date: '2027-03-07' },
+  ], ['KTW'], null, { spendDays: 0, priceLevel: null, activeDays: null, km: 2300 });
+  assert.equal(c.bags, 170);
+  assert.equal(c.transfer, 40 + 41);
+});
+
+test('ferie i przerwy szkolne', () => {
+  const s = schoolBreaks('2026-11-21');
+  const f1 = s.find((x) => x.id === 'szk:2027-ferie-1')!;
+  assert.equal(f1.days, 16);
+  assert.equal(f1.leave, 10);
+  assert.ok(f1.school && f1.region?.startsWith('śląskie'));
+  assert.equal(schoolBreaks('2027-03-01').some((x) => x.id === 'szk:2027-ferie-1'), false);
+});
+
+test('porada z krzywej cena a czas do wylotu', () => {
+  const f = { version: 1 as const, start: '2026-11-01', routes: {}, lead: { global: [1.6, 1.3, 1.1, 0.95, 0.9, 1], routes: {} } };
+  const a = leadAdvice(f, 'KTW-AGP', 40)!;
+  assert.equal(a.bucket, 3);
+  assert.equal(a.tone, 'buy');
+  assert.equal(leadAdvice(f, 'KTW-AGP', 3)!.bucket, 0);
 });

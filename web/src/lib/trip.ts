@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BAG_OPTIONS, HOME_CITIES, SPEND_OPTIONS, transferEstimate } from '../../../shared/trip';
+import { parkingPerDay } from '../../../shared/home-access';
 import type { GeoAirport, TripSettings } from './api';
 
 export { BAG_OPTIONS, HOME_CITIES, SPEND_OPTIONS };
@@ -13,6 +14,8 @@ export interface TripPrefs {
   custom: Record<string, number>;
   /** Wydatki na miejscu (id z SPEND_OPTIONS). */
   spend: (typeof SPEND_OPTIONS)[number]['id'];
+  /** Auto zostaje na parkingu przy lotnisku (koszt parkingu za czas wyjazdu). */
+  car?: boolean;
 }
 
 const KEY = 'lot-hunter:trip';
@@ -75,6 +78,8 @@ export function useTrip(origins: GeoAirport[] | undefined) {
     return {
       people: prefs.people,
       bagCost: BAG_OPTIONS.find((b) => b.id === prefs.bag)?.cost ?? 0,
+      bag: prefs.bag,
+      ...(prefs.car && prefs.home ? { parking: Object.fromEntries((origins ?? []).filter((o) => !o.far).map((o) => [o.code, parkingPerDay(o.code)])) } : {}),
       dailySpend: SPEND_OPTIONS.find((o) => o.id === prefs.spend)?.cost ?? 0,
       transfer: Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.cost])),
     };

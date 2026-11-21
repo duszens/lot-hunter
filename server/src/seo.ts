@@ -51,7 +51,7 @@ a{color:var(--cyan)}header{border-bottom:1px solid var(--line);padding:12px 16px
 header a{color:var(--ink2);text-decoration:none;font-weight:600}
 .sights{list-style:none;padding:0;margin:0;display:grid;gap:14px}.sights li{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden;display:grid;grid-template-columns:180px 1fr}
 .sights img{width:100%;height:100%;object-fit:cover;display:block;min-height:120px}.sights .b{padding:12px 14px}.sights h2{font-size:19px;margin:2px 0 4px}
-.best td,.best th{color:var(--ink)}.best th:first-child{color:var(--cyan)}.tbl{border-collapse:collapse;width:100%;margin:8px 0 18px;font-size:15px}.tbl th,.tbl td{border-top:1px solid var(--line);padding:6px 8px;text-align:left}.tbl thead th{color:var(--muted);font-weight:600;font-size:13px}
+.g{color:var(--green);font-weight:700}.a{color:#f2b84b;font-weight:700}.best td,.best th{color:var(--ink)}.best th:first-child{color:var(--cyan)}.tbl{border-collapse:collapse;width:100%;margin:8px 0 18px;font-size:15px}.tbl th,.tbl td{border-top:1px solid var(--line);padding:6px 8px;text-align:left}.tbl thead th{color:var(--muted);font-weight:600;font-size:13px}
 h2{font-size:19px;margin:22px 0 6px}.k{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.tip{color:var(--ink2);font-size:14px}.cr{font-size:11px;color:var(--muted)}
 @media(max-width:600px){.sights li{grid-template-columns:1fr}.sights img{aspect-ratio:16/9;height:auto}}header a.brand{color:var(--ink);font-weight:800;font-size:19px}
 main{max-width:860px;margin:0 auto;padding:20px 16px 48px}h1{font-size:28px;line-height:1.2;margin:8px 0 6px}
@@ -79,7 +79,7 @@ function page(opts: {
   const en = opts.lang === 'en';
   const nav = en
     ? `<a class="brand" href="${up}">Lot Hunter</a><a href="${up}en/flights.html">Cheap flights from Krakow &amp; Katowice</a><a href="${up}">Deals (Polish)</a>`
-    : `<a class="brand" href="${up}">Lot Hunter</a><a href="${up}">Okazje lotnicze</a><a href="${up}?planer">Planer podróży</a><a href="${up}?wycieczki">Wycieczki</a><a href="${up}zobacz.html">Co zobaczyć</a><a href="${up}loty.html">Kierunki</a><a href="${up}lotniska.html">Z lotniska do miasta</a>`;
+    : `<a class="brand" href="${up}">Lot Hunter</a><a href="${up}">Okazje lotnicze</a><a href="${up}?planer">Planer podróży</a><a href="${up}?wycieczki">Wycieczki</a><a href="${up}raport.html">Raport cen</a><a href="${up}zobacz.html">Co zobaczyć</a><a href="${up}loty.html">Kierunki</a><a href="${up}lotniska.html">Z lotniska do miasta</a>`;
   return `<!doctype html>
 <html lang="${en ? 'en' : 'pl'}">
 <head>
@@ -110,6 +110,9 @@ ${opts.body}
 </html>
 `;
 }
+
+/** Strona raportu cen (raport.html) w wyglądzie stron SEO. */
+export const reportPage = (o: { title: string; description: string; canonical: string; body: string; jsonLd?: unknown }) => page({ ...o, depth: 0 });
 
 /** Tabela „Kiedy jechać”: 12 miesięcy z oceną, najlepsze wyróżnione. */
 function monthsTable(rows: MonthInfo[], en = false) {
@@ -163,7 +166,7 @@ export function writeSeoPages(outRoot: string, data: Dataset, meta: Meta, siteUr
     .sort((x, y) => x.a.country.localeCompare(y.a.country, 'pl') || x.a.city.localeCompare(y.a.city, 'pl'));
 
   mkdirSync(resolve(outRoot, 'lotnisko'), { recursive: true });
-  const urls: string[] = [`${site}/`, `${site}/lotniska.html`];
+  const urls: string[] = [`${site}/`, `${site}/lotniska.html`, `${site}/raport.html`];
 
   for (const { a, t } of airports) {
     const slug = a.code.toLowerCase();

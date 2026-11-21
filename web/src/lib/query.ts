@@ -4,6 +4,7 @@
 import type { DealQuery, SortKey, TripType } from '../../../shared/engine';
 import { addDays, todayPL } from '../../../shared/dates';
 import { longWeekends, type LongWeekend } from '../../../shared/holidays';
+import { schoolBreaks } from '../../../shared/school';
 import type { TripSettings } from '../../../shared/trip';
 
 export interface Filters {
@@ -59,6 +60,12 @@ export const upcomingPeriods = (horizonDays = 180): LongWeekend[] => {
   return longWeekends(addDays(today, 1), addDays(today, horizonDays)).filter((w) => w.start > today);
 };
 
+/** Ferie i przerwy szkolne, które jeszcze się nie skończyły (w horyzoncie cen). */
+export const upcomingSchool = (horizonDays = 180): LongWeekend[] => {
+  const today = todayPL();
+  return schoolBreaks(today).filter((w) => w.start <= addDays(today, horizonDays));
+};
+
 /**
  * Zapytanie do silnika: filtry ze strony + ustawienia wyjazdu.
  * Długi weekend: wylot dzień przed pierwszym dniem wolnym lub w pierwszy dzień, powrót w ostatni
@@ -67,7 +74,7 @@ export const upcomingPeriods = (horizonDays = 180): LongWeekend[] => {
 export function toQuery(f: Filters, origins: string[], trip?: TripSettings): DealQuery {
   const allowed = f.origins.filter((o) => origins.includes(o));
   const minNights = Math.min(30, Math.max(1, Math.round(f.minNights)));
-  const period = f.period ? upcomingPeriods(400).find((w) => w.id === f.period) : undefined;
+  const period = f.period ? [...upcomingPeriods(400), ...schoolBreaks(todayPL())].find((w) => w.id === f.period) : undefined;
   const base: DealQuery = {
     origins: allowed.length ? allowed : origins,
     tripType: f.tripType,
@@ -121,6 +128,23 @@ export function toQuery(f: Filters, origins: string[], trip?: TripSettings): Dea
     };
   }
   if (!period || f.tripType === 'oneway') return base;
+  // ferie: dowolny wyjazd mieszczący się w przerwie (wylot najwcześniej w piątek przed nią), wybrana liczba nocy
+  if (period.school) {
+    const today = todayPL();
+    const start = addDays(period.start, -1) > today ? addDays(period.start, -1) : addDays(today, 1);
+    return {
+      ...base,
+      dateFrom: start,
+      dateTo: addDays(period.end, -1),
+      backFrom: addDays(start, 1),
+      backTo: period.end,
+      maxNights: Math.min(base.maxNights, period.days),
+      minNights: Math.min(base.minNights, period.days - 1),
+      weekendOnly: false,
+      minDiscount: -1,
+      perRoute: 1,
+    };
+  }
   return {
     ...base,
     dateFrom: addDays(period.start, -1),

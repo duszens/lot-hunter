@@ -472,6 +472,7 @@ export function findDeals(data: Dataset, q: DealQuery, today: string): { deals: 
         spendDays: x.nights != null ? x.nights + 1 : 0,
         priceLevel: x.local?.priceLevel ?? null,
         activeDays: x.onSite?.days ?? null,
+        km: x.distanceKm,
       });
     }
   };

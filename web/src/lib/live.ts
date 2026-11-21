@@ -20,6 +20,57 @@ function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
   return cache.get(key) as Promise<T>;
 }
 
+/* ---------- prognoza na weekend dla wielu miejsc (mapa) ---------- */
+
+/** Najbliższy weekend: w sobotę i niedzielę — bieżący, w pozostałe dni — najbliższy. */
+export function nextWeekend(today = todayPL()) {
+  const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
+  const sat = dow === 6 ? today : dow === 0 ? addDays(today, -1) : addDays(today, 6 - dow);
+  return { sat, sun: addDays(sat, 1) };
+}
+
+export interface WeekendWeather {
+  tmax: number;
+  /** Największa szansa opadu w sobotę lub niedzielę (%). */
+  rain: number | null;
+  sunny: boolean;
+}
+
+/** Prognoza na najbliższy weekend dla wielu punktów naraz (Open-Meteo przyjmuje listy współrzędnych). */
+export function fetchWeekendWeather(points: { code: string; lat: number; lon: number }[]): Promise<Record<string, WeekendWeather>> {
+  const { sat, sun } = nextWeekend();
+  const start = sat < todayPL() ? todayPL() : sat;
+  return cached(`w:${sat}:${points.length}`, async () => {
+    const out: Record<string, WeekendWeather> = {};
+    for (let i = 0; i < points.length; i += 90) {
+      const chunk = points.slice(i, i + 90);
+      const p = new URLSearchParams({
+        latitude: chunk.map((x) => x.lat.toFixed(2)).join(','),
+        longitude: chunk.map((x) => x.lon.toFixed(2)).join(','),
+        daily: 'weather_code,temperature_2m_max,precipitation_probability_max',
+        timezone: 'auto',
+        start_date: start,
+        end_date: sun,
+      });
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?${p}`);
+      if (!r.ok) throw new Error(`Open-Meteo ${r.status}`);
+      const j = await r.json();
+      const arr = (Array.isArray(j) ? j : [j]) as { daily: { weather_code: number[]; temperature_2m_max: number[]; precipitation_probability_max: (number | null)[] } }[];
+      arr.forEach((x, k) => {
+        const t = x.daily.temperature_2m_max.filter((v) => v != null);
+        if (!t.length) return;
+        const rain = Math.max(...x.daily.precipitation_probability_max.map((v) => v ?? 0));
+        out[chunk[k].code] = {
+          tmax: Math.round(t.reduce((a, v) => a + v, 0) / t.length),
+          rain,
+          sunny: x.daily.weather_code.every((c) => c <= 2) && rain < 30,
+        };
+      });
+    }
+    return out;
+  });
+}
+
 /* ---------- prognoza ---------- */
 
 export interface ForecastDay {

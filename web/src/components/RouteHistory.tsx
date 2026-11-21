@@ -4,7 +4,8 @@
  */
 import { useEffect, useState } from 'react';
 import { fetchHistory } from '../lib/api';
-import { routeTrend, type RouteTrend } from '../../../shared/route-history';
+import { LEAD_LABELS, leadAdvice, routeTrend, type HistoryFile, type RouteTrend } from '../../../shared/route-history';
+import { diffDays } from '../../../shared/dates';
 import { dayShort, money } from '../lib/format';
 
 const W = 640;
@@ -24,6 +25,57 @@ export function useRouteTrend(key: string | null) {
     };
   }, [key]);
   return t;
+}
+
+function useHistoryFile() {
+  const [f, setF] = useState<HistoryFile | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetchHistory().then((x) => live && setF(x));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return f;
+}
+
+/** Cena a czas do wylotu: słupki (mediana ceny względem typowej) i porada dla tego lotu. */
+export function LeadCurve({ origin, dest, outDate }: { origin: string; dest: string; outDate: string }) {
+  const f = useHistoryFile();
+  const days = diffDays(new Date().toISOString().slice(0, 10), outDate);
+  const a = leadAdvice(f, `${origin}-${dest}`, days);
+  if (!a) return null;
+  const max = Math.max(...a.ratios.map((r) => r ?? 0), 1.2);
+  return (
+    <figure className="min-w-0 sm:col-span-2">
+      <figcaption className="mb-1.5 text-sm">
+        <span className="font-mono text-[13px] font-semibold text-ink-2">
+          {origin} – {dest}
+        </span>{' '}
+        <span className="text-muted">cena a czas do wylotu (względem typowej ceny)</span>
+      </figcaption>
+      <ol className="grid grid-cols-6 items-end gap-1.5" aria-label="Typowa cena lotu w zależności od tego, ile dni zostało do wylotu">
+        {a.ratios.map((r, i) => (
+          <li key={i} className="flex flex-col items-center gap-1">
+            <span className={`text-[12px] tabular-nums ${i === a.bucket ? 'font-bold text-ink' : 'text-muted'}`}>
+              {r == null ? '—' : `${r >= 1 ? '+' : '−'}${Math.abs(Math.round((r - 1) * 100))}%`}
+            </span>
+            <span
+              className="w-full rounded-sm"
+              style={{
+                height: `${r == null ? 2 : Math.max(4, (r / max) * 48)}px`,
+                background: i === a.bucket ? 'var(--magenta)' : r != null && r > 1.1 ? 'var(--amber)' : 'var(--bar)',
+              }}
+            />
+            <span className={`text-center text-[11px] leading-tight ${i === a.bucket ? 'font-semibold text-ink' : 'text-muted'}`}>{LEAD_LABELS[i]}</span>
+          </li>
+        ))}
+      </ol>
+      <p className={`mt-1.5 text-[13px] ${a.tone === 'buy' ? 'text-amber' : 'text-ink-2'}`}>
+        {a.text} <span className="text-muted">Twój wylot: za {days} dni (wyróżniony).</span>
+      </p>
+    </figure>
+  );
 }
 
 export function RouteHistory({ origin, dest }: { origin: string; dest: string }) {

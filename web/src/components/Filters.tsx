@@ -123,7 +123,7 @@ export function Filters({
           />
         </Field>
 
-        {roundTrip && !value.period && !value.out && (
+        {roundTrip && (!value.period || value.period.startsWith("szk:")) && !value.out && (
           <Field label="Liczba nocy">
             <div className="flex items-center gap-1.5">
               <select

@@ -15,6 +15,7 @@ import { upcomingEvents } from '../../../shared/events';
 import { todayPL } from '../../../shared/dates';
 import { SiteHeader } from './SiteHeader';
 import { BestMonths } from './BestMonths';
+import { CityBreaks } from './CityBreaks';
 
 const SightsStreetMap = lazy(() => import('./SightsStreetMap'));
 import { WatchButton } from './WatchBar';
@@ -104,6 +105,8 @@ function SightsIndex({ meta }: { meta: Meta | null }) {
         />
       </label>
 
+      <CityBreaks />
+      <h2 className="mt-8 text-[20px] font-extrabold text-ink">Wszystkie przewodniki</h2>
       {!guides || !meta ? (
         <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-hidden="true">
           {Array.from({ length: 12 }, (_, i) => (

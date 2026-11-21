@@ -65,10 +65,13 @@ export function RouteMap({
   animate,
   labels: labelMode = 'price',
   tempMonth = new Date().getMonth(),
+  forecast,
 }: {
   /** Podpisy punktów: cena okazji, średnia temperatura w dzień albo temperatura morza w miesiącu wyjazdu. */
-  labels?: 'price' | 'temp' | 'sea';
+  labels?: 'price' | 'temp' | 'sea' | 'forecast';
   tempMonth?: number;
+  /** Prognoza na najbliższy weekend (tryb podpisów 'forecast'). */
+  forecast?: Record<string, { tmax: number; rain: number | null; sunny: boolean }>;
   origins: GeoAirport[];
   destinations: GeoAirport[];
   deals: Deal[];
@@ -198,7 +201,18 @@ export function RouteMap({
   const scr = (b: [number, number]): [number, number] => [b[0] * view.k + view.x, b[1] * view.k + view.y];
   // jeden miesiąc dla wszystkich podpisów, żeby temperatury były porównywalne
   const valueOf = (code: string) =>
-    labelMode === 'temp' ? (CLIMATE[code]?.[tempMonth]?.[0] ?? null) : labelMode === 'sea' ? (SEA[code]?.[tempMonth] ?? null) : null;
+    labelMode === 'temp'
+      ? (CLIMATE[code]?.[tempMonth]?.[0] ?? null)
+      : labelMode === 'sea'
+        ? (SEA[code]?.[tempMonth] ?? null)
+        : labelMode === 'forecast'
+          ? (forecast?.[code]?.tmax ?? null)
+          : null;
+  /** Symbol pogody przy prognozie: słońce albo deszcz. */
+  const iconOf = (code: string) => {
+    const f = labelMode === 'forecast' ? forecast?.[code] : undefined;
+    return !f ? '' : f.sunny ? ' ☀' : (f.rain ?? 0) >= 50 ? ' ☂' : '';
+  };
   const tempOf = (p: Point) => valueOf(p.a.code);
   const tempMode = labelMode !== 'price';
 
@@ -224,7 +238,7 @@ export function RouteMap({
       const [x, y] = [p.base[0] * view.k + view.x, p.base[1] * view.k + view.y];
       if (x < -20 || y < -20 || x > size.w + 20 || y > size.h + 20) continue;
       const t = valueOf(p.a.code);
-      const text = t != null ? `${p.a.city} ${Math.round(t)}°` : p.deal && labelMode === 'price' ? `${p.a.city} ${Math.round(p.deal.price)}` : p.a.city;
+      const text = t != null ? `${p.a.city} ${Math.round(t)}°${iconOf(p.a.code)}` : p.deal && labelMode === 'price' ? `${p.a.city} ${Math.round(p.deal.price)}` : p.a.city;
       const w = text.length * 7.6 + 8;
       const h = 16;
       // w górnym pasie prawy brzeg zajmują przyciski przybliżania
@@ -238,7 +252,8 @@ export function RouteMap({
       out.set(p.a.code, { x: lx, y: y + 4.5, anchor });
     }
     return out;
-  }, [geo, size, view, selected, active, labelMode, tempMonth]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [geo, size, view, selected, active, labelMode, tempMonth, forecast]);
 
   const dealCount = geo ? geo.points.filter((p) => p.deal).length : 0;
   const delay = (p: Point) => `${(p.dist / (geo?.maxDist ?? 1)) * 1.6}s`;
@@ -474,7 +489,7 @@ export function RouteMap({
                 {tempMode ? (
                   tempOf(p) != null && (
                   <tspan fill={isSel ? 'var(--magenta)' : 'var(--ink-2)'} dx={5}>
-                    {Math.round(tempOf(p)!)}°
+                    {Math.round(tempOf(p)!)}°{iconOf(p.a.code)}
                   </tspan>
                   )
                 ) : (

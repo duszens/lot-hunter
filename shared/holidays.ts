@@ -95,6 +95,10 @@ export interface LongWeekend {
   days: number;
   leave: number;
   leaveDates: string[];
+  /** Ferie lub przerwa szkolna (shared/school.ts): wyjazd w dowolnych dniach w tym okresie, nie na cały okres. */
+  school?: boolean;
+  /** Województwa (ferie zimowe). */
+  region?: string;
 }
 
 function periodName(names: Set<string>) {

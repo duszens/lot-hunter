@@ -20,7 +20,8 @@ import { writeShareCards } from './share.ts';
 import { fetchFx } from './fx.ts';
 import { writeSeoPages } from './seo.ts';
 import { writeFeeds } from './feeds.ts';
-import { backfill, recordToday, writeHistory } from './route-history.ts';
+import { backfill, leadCurve, recordToday, writeHistory } from './route-history.ts';
+import { writeReport } from './report.ts';
 
 const outIdx = process.argv.indexOf('--out');
 const outDir = resolve(outIdx > 0 ? process.argv[outIdx + 1] : resolve(ROOT, 'web/dist'), 'data');
@@ -81,7 +82,7 @@ try {
   const histOrigins = [...config.origins, ...config.farOrigins];
   const n = backfill(today, histOrigins);
   recordToday(today, histOrigins);
-  const h = writeHistory(outDir, today, histOrigins);
+  const h = writeHistory(outDir, today, histOrigins, leadCurve({ ...dataset, calendars: new Map([...dataset.calendars, ...(dataset.far ?? [])]), baselines: new Map([...dataset.baselines, ...(dataset.farBaselines ?? [])]) }, today, histOrigins));
   console.log(`✔ Historia cen tras: ${h.routes} tras, ${h.days} dni${n ? ` (odtworzono ${n} wpisów)` : ''}, ${Math.round(h.bytes / 1024)} KB`);
 } catch (e) {
   console.error(`✖ Historia cen tras: ${(e as Error).message}`);
@@ -93,6 +94,14 @@ try {
   console.log(`✔ Kanały RSS; okazja dnia: ${meta.dealOfDay ? `${meta.dealOfDay.city} ${meta.dealOfDay.price} zł` : 'brak'}`);
 } catch (e) {
   console.error(`✖ RSS: ${(e as Error).message}`);
+}
+
+// raport tygodniowy (raport.html)
+try {
+  writeReport(resolve(outDir, '..'), dataset, meta, today, SITE_URL);
+  console.log('✔ Raport cen (raport.html)');
+} catch (e) {
+  console.error(`✖ Raport: ${(e as Error).message}`);
 }
 
 // dalsze lotniska wylotu (pociągiem) i loty między kierunkami — osobne pliki, wczytywane na żądanie

@@ -657,6 +657,34 @@ Do zrobienia po założeniu kont (szczegóły w pamięci projektu): Search Conso
 Worker i Telegram lub ntfy), wspólne plany i synchronizacja, Ticketmaster, UptimeRobot i Sentry, Cloudflare CDN, link
 partnerski Travelpayouts, wynajem auta i ubezpieczenie z linkiem partnerskim.
 
+## 13h. Ferie, raport cen, krzywa cen, bagaż, dojazd na lotnisko, city breaki, stories, prognoza (21.11.2026)
+
+- **Ferie i przerwy szkolne** (`shared/school.ts`): przerwy z kalendarza MEN 2026/2027 z weekendami na brzegach. Ferie zimowe
+  są w trzech turach według województw (śląskie 16–31.01, mazowieckie 30.01–14.02, małopolskie 13–28.02); do tego przerwa
+  świąteczna, przerwa wielkanocna i wakacje. Każda przerwa to osobny kafelek pod długimi weekendami (`school: true`). Po
+  wybraniu szukamy wyjazdu mieszczącego się w przerwie, z liczbą nocy z filtra (`toQuery`). Przy przerwie podajemy, ile dni
+  urlopu potrzebują rodzice. **Na kolejny rok szkolny trzeba dopisać terminy w `SCHOOL_BREAKS`** (MEN publikuje je w maju).
+- **Raport cen** (`server/src/report.ts` → `raport.html`, odświeżany przy każdym skanie). Zawiera trasy, które najbardziej
+  potaniały (z `route_daily` za 7 dni), najlepsze okazje, wyjazdy najtańsze w ciągu 30 dni, weekendy, najbliższe ferie
+  i trasy, które podrożały. Strona jest w mapie strony i w nawigacji stron statycznych.
+- **Cena a czas do wylotu** (`leadCurve` w `route-history.ts` → `history.json.lead`, porada `leadAdvice`, wykres `LeadCurve`):
+  mediana ceny względem typowej w przedziałach 0–6, 7–13, 14–27, 28–55, 56–89 i 90+ dni do wylotu, z bieżącego kalendarza.
+  Liczymy ją dla każdej trasy osobno albo dla wszystkich tras razem. Porada „nie warto długo czekać” pojawia się, gdy loty na
+  najbliższe tygodnie są o co najmniej 15% droższe.
+- **Bagaż według trasy** (`bagPrice` w `shared/trip.ts`): walizka 10 kg kosztuje 45–105 zł za lot, bagaż rejestrowany 20 kg
+  95–185 zł. Cena zależy od długości trasy, a w lipcu, sierpniu i od 18 grudnia jest o 20% wyższa. Liczymy ją dla każdego
+  lotu osobno; `TripSettings.bag` zastępuje stałe `bagCost`.
+- **Dojazd na lotnisko i parking** (`shared/home-access.ts`): dla KTW pociąg Kolei Śląskich (taryfa „Taniej do Pyrzowic”
+  13 zł), autobus AP, metrolinie i taksówka; dla KRK pociąg, autobusy 208/902 i taksówka. Do tego ceny parkingów. W „Twój
+  wyjazd” można zaznaczyć „Jadę autem i zostawiam je na parkingu”: koszt parkingu za czas wyjazdu (`parkingCost`) jest
+  dzielony na osoby (najwyżej 4 w aucie).
+- **Gotowe city breaki** (`CityBreaks.tsx` na `?zobacz`): najtańsze weekendy z hotelem (2–3 noce) do miast z przewodnikiem,
+  ze szkicem planu dnia po dniu. Przycisk „Zaplanuj” zakłada plan w planerze.
+- **Obrazek do stories** (`web/src/lib/story.ts`): pionowa grafika 1080×1920 rysowana w przeglądarce dla każdej okazji.
+  Na telefonie otwiera się udostępnianie pliku, na komputerze plik się pobiera.
+- **Pogoda w weekend na mapie** (podpisy „weekend”): prognoza Open-Meteo na najbliższą sobotę i niedzielę dla wszystkich
+  kierunków naraz (zapytanie z listą współrzędnych). ☀ oznacza słonecznie, ☂ szansę deszczu co najmniej 50%.
+
 ## 14. Ograniczenia i rozwiązywanie problemów
 
 - Ceny są za osobę, w jedną stronę, bez bagażu rejestrowanego. Przed zakupem trzeba je sprawdzić u przewoźnika.

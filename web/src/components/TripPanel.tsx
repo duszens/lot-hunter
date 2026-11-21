@@ -3,6 +3,47 @@ import { ChevronDown, Users } from 'lucide-react';
 import type { GeoAirport } from '../lib/api';
 import { BAG_OPTIONS, HOME_CITIES, SPEND_OPTIONS, transfers, type TripPrefs } from '../lib/trip';
 import { money } from '../lib/format';
+import { HOME_ACCESS } from '../../../shared/home-access';
+import { Bus, Car, ParkingSquare, TrainFront } from 'lucide-react';
+
+const MODE_ICON = { train: TrainFront, bus: Bus, taxi: Car };
+
+/** Dojazd na KTW i KRK komunikacją, taksówką i parkingi — do porównania z kosztem auta. */
+export function AirportAccess({ codes }: { codes: string[] }) {
+  if (!codes.length) return null;
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {codes.map((c) => {
+        const a = HOME_ACCESS[c];
+        return (
+          <div key={c} className="rounded-lg border border-line p-2.5 text-[13px]">
+            <p className="font-semibold text-ink">
+              Na lotnisko <span className="font-mono">{c}</span>
+            </p>
+            <ul className="mt-1 space-y-1 text-ink-2">
+              {a.options.map((o) => {
+                const Icon = MODE_ICON[o.mode];
+                return (
+                  <li key={o.name} className="flex gap-1.5">
+                    <Icon size={13} className="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+                    <span>
+                      <span className="text-ink">{o.name}</span> z: {o.from} — ok. {o.minutes} min, {o.price}
+                      {o.note && <span className="text-muted"> ({o.note})</span>}
+                    </span>
+                  </li>
+                );
+              })}
+              <li className="flex gap-1.5">
+                <ParkingSquare size={13} className="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+                <span>Parking: {a.parking.text}</span>
+              </li>
+            </ul>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 const selectCls =
   'h-9 rounded-lg border border-line bg-panel-2 px-2.5 text-[15px] font-semibold text-ink hover:border-line-2 focus:border-cyan';
@@ -27,7 +68,7 @@ export function TripPanel({
   const summary = [
     peopleLabel(prefs.people),
     bag.id === 'none' ? 'bez bagażu' : bag.label,
-    home ? `dojazd z: ${home.name}` : prefs.home === 'custom' ? 'własny koszt dojazdu' : 'bez dojazdu',
+    home ? `dojazd z: ${home.name}${prefs.car ? ' + parking' : ''}` : prefs.home === 'custom' ? 'własny koszt dojazdu' : 'bez dojazdu',
     ...(spend.cost ? [`na miejscu ${spend.cost} zł/dzień`] : []),
   ].join(' · ');
 
@@ -72,7 +113,6 @@ export function TripPanel({
                 {BAG_OPTIONS.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.label}
-                    {b.cost ? ` (ok. ${b.cost} zł/lot)` : ''}
                   </option>
                 ))}
               </select>
@@ -105,6 +145,12 @@ export function TripPanel({
             </label>
           </div>
 
+          {prefs.home && prefs.home !== 'custom' && (
+            <label className="flex items-center gap-2 text-[14px] text-ink-2">
+              <input type="checkbox" className="size-4 accent-[var(--cyan)]" checked={Boolean(prefs.car)} onChange={(e) => onChange({ ...prefs, car: e.target.checked })} />
+              Jadę autem i zostawiam je na parkingu przy lotnisku (koszt za czas wyjazdu, dzielony na osoby)
+            </label>
+          )}
           {prefs.home === 'custom' ? (
             <div className="flex flex-wrap gap-3">
               {origins.map((o) => (
@@ -124,7 +170,7 @@ export function TripPanel({
             </div>
           ) : home ? (
             <p className="text-[13px] text-muted">
-              Dojazd komunikacją, w jedną stronę na osobę (szacunek):{' '}
+              {prefs.car ? 'Dojazd autem, w jedną stronę na osobę (szacunek, parking liczony osobno):' : 'Dojazd, w jedną stronę na osobę (szacunek):'}{' '}
               {origins.map((o, i) => (
                 <span key={o.code}>
                   {i > 0 && ', '}
@@ -135,8 +181,10 @@ export function TripPanel({
               . Wybór lotniska powrotu uwzględnia ten koszt.
             </p>
           ) : null}
+          <AirportAccess codes={origins.filter((o) => HOME_ACCESS[o.code]).map((o) => o.code)} />
           <p className="text-[13px] text-muted">
-            Ceny bagażu i dojazdu są orientacyjne. Pokoje 2-osobowe: przy 1 osobie liczymy cały pokój, przy 3 osobach dwa
+            Bagaż liczymy dla każdego lotu osobno: drożej na dłuższych trasach i w szczycie sezonu (lipiec, sierpień, święta),
+            przy zakupie razem z biletem. Ceny bagażu i dojazdu są orientacyjne. Pokoje 2-osobowe: przy 1 osobie liczymy cały pokój, przy 3 osobach dwa
             pokoje. Wydatki na miejscu to kwota, która wystarczyłaby na dzień w Polsce, przeliczona według poziomu cen w
             kraju (Eurostat, Bank Światowy): w Norwegii prawie dwa razy więcej, w Turcji o jedną trzecią mniej.
           </p>

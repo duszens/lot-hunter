@@ -9,6 +9,7 @@ import {
   Dices,
   PlaneLanding,
   Share2,
+  Smartphone,
   Star,
   Sun,
   TrendingDown,
@@ -22,7 +23,7 @@ import { diffDays } from '../../../shared/dates';
 import { PriceChart } from './PriceChart';
 import { DealExtras } from './DealExtras';
 import { RouteMatrix } from './RouteMatrix';
-import { RouteHistory } from './RouteHistory';
+import { LeadCurve, RouteHistory } from './RouteHistory';
 
 /** Link do podstrony „Z lotniska do miasta” (opcjonalnie z trasą do hotelu). */
 export const airportLink = (code: string, hotel?: { name: string; lat: number | null; lon: number | null }) => {
@@ -313,6 +314,15 @@ function HotelSection({ deal: d, hotel: h }: { deal: Deal; hotel: DealHotel | nu
   );
 }
 
+/** Czy w „Twój wyjazd” wybrano auto na parkingu (z zapisanych ustawień). */
+const tripUsesCar = () => {
+  try {
+    return Boolean(JSON.parse(localStorage.getItem('lot-hunter:trip') ?? '{}').car);
+  } catch {
+    return false;
+  }
+};
+
 const extrasFor = (d: Deal) => (d.cost ? d.cost.bags + d.cost.transfer + d.cost.cityTransfer : 0);
 /** „z hotelem, bagażem i dojazdami” — tylko to, co faktycznie jest w koszcie. */
 const withLabel = (d: Deal, hotel: boolean) => {
@@ -465,13 +475,13 @@ function DealFacts({ deal: d }: { deal: Deal }) {
             <dd className="text-right tabular-nums">{money(c.flights)}</dd>
             {c.bags > 0 && (
               <>
-                <dt>Bagaż (ok.)</dt>
+                <dt>Bagaż (ok., wg długości trasy i sezonu)</dt>
                 <dd className="text-right tabular-nums">{money(c.bags)}</dd>
               </>
             )}
             {c.transfer > 0 && (
               <>
-                <dt>Dojazd na lotnisko i z lotniska (ok.)</dt>
+                <dt>Dojazd na lotnisko i z lotniska{d.cost && tripUsesCar() ? ', z parkingiem' : ''} (ok.)</dt>
                 <dd className="text-right tabular-nums">{money(c.transfer)}</dd>
               </>
             )}
@@ -722,6 +732,7 @@ export function DealRow({
 
           <div className="grid gap-5 sm:grid-cols-2">
             {d.tripType !== 'connect' && <RouteHistory origin={d.origin.code} dest={d.destination.code} />}
+            {d.tripType !== 'connect' && <LeadCurve origin={d.origin.code} dest={d.destination.code} outDate={d.outbound.date} />}
             {err && <p className="text-sm text-muted">Nie udało się wczytać kalendarza cen: {err}</p>}
             {!cal && !err && <div className="h-32 animate-pulse rounded-lg bg-panel-3 sm:col-span-2" />}
             {cal && (
@@ -790,6 +801,15 @@ export function DealRow({
               </a>
             )}
             <ShareButton deal={d} />
+            <button
+              type="button"
+              onClick={() => import('../lib/story').then((m) => m.shareStory(d)).catch(() => {})}
+              title="Pionowy obrazek 1080×1920 do Instagrama, Facebooka albo WhatsAppa"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line-2 px-3 py-2 text-[15px] font-semibold text-ink-2 hover:border-cyan hover:text-ink"
+            >
+              <Smartphone size={15} aria-hidden="true" />
+              Obrazek do stories
+            </button>
             <span className="text-[13px] text-muted">Cena lotów za osobę, bez bagażu.</span>
           </div>
         </div>

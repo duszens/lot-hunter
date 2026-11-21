@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Dices, Landmark, Map as MapIcon, PlaneLanding, RefreshCw, Route, Rss, Table2, Waypoints, X } from 'lucide-react';
+import { Dices, Landmark, Map as MapIcon, PlaneLanding, RefreshCw, Route, Rss, Table2, TrendingDown, Waypoints, X } from 'lucide-react';
 import {
   SORT_KEYS,
   STATIC,
@@ -9,6 +9,7 @@ import {
   fetchWeekends,
   startScan,
   upcomingPeriods,
+  upcomingSchool,
   type Deal,
   type Filters as F,
   type Meta,
@@ -27,6 +28,7 @@ import { WatchBar } from './components/WatchBar';
 import { CompareDock } from './components/Compare';
 import { QuickBar } from './components/QuickBar';
 import { SinceLastVisit } from './components/SinceLastVisit';
+import { fetchWeekendWeather, nextWeekend, type WeekendWeather } from './lib/live';
 
 const DEFAULTS: F = {
   origins: ['KTW', 'KRK'],
@@ -149,7 +151,10 @@ export default function App() {
   });
   const { prefs, setPrefs, settings } = useTrip(meta?.origins);
   const [surpriseId, setSurpriseId] = useState<string | null>(null);
-  const periods = useMemo(() => upcomingPeriods(meta?.horizonDays ?? 180), [meta?.horizonDays]);
+  const periods = useMemo(
+    () => [...upcomingPeriods(meta?.horizonDays ?? 180), ...upcomingSchool(meta?.horizonDays ?? 180)],
+    [meta?.horizonDays],
+  );
 
   const loadMeta = useCallback(
     () =>
@@ -324,7 +329,14 @@ export default function App() {
   };
   const activePeriod = filters.period ? periods.find((w) => w.id === filters.period) : undefined;
   const destName = filters.dest ? (meta?.destinations.find((x) => x.code === filters.dest)?.city ?? filters.dest) : '';
-  const [labels, setLabels] = useState<'price' | 'temp' | 'sea'>('price');
+  const [labels, setLabels] = useState<'price' | 'temp' | 'sea' | 'forecast'>('price');
+  const [forecast, setForecast] = useState<Record<string, WeekendWeather> | undefined>();
+  useEffect(() => {
+    if (labels !== 'forecast' || forecast || !meta) return;
+    const pts = [...meta.destinations, ...(meta.viaDestinations ?? [])].flatMap((d) => (d.lat != null && d.lon != null ? [{ code: d.code, lat: d.lat, lon: d.lon }] : []));
+    fetchWeekendWeather(pts).then(setForecast, () => setForecast({}));
+  }, [labels, forecast, meta]);
+  const wk = nextWeekend();
   const tempMonthYm = (activePeriod?.start ?? (filters.month ? `${filters.month}-15` : new Date().toISOString())).slice(0, 7);
   const noData = meta && meta.fareCount === 0;
   const destWithDeals = new Set(deals.map((d) => d.destination.code)).size;
@@ -459,6 +471,7 @@ export default function App() {
                 <RouteMap
                   labels={labels}
                   tempMonth={Number(tempMonthYm.slice(5, 7)) - 1}
+                  forecast={forecast}
                   origins={selOrigins.length ? selOrigins : meta.origins.filter((o) => !o.extra)}
                   destinations={selDests}
                   deals={deals}
@@ -494,7 +507,12 @@ export default function App() {
             <li className="hidden 2xl:block">kółko myszy lub +/− przybliża, przeciąganie przesuwa</li>
           </ul>
           <div className="flex items-center gap-2 text-[13px] text-muted">
-            {labels !== 'price' && (
+            {labels === 'forecast' && (
+              <span>
+                {forecast ? 'prognoza' : 'wczytuję prognozę'} na sob–nd {Number(wk.sat.slice(8))}–{Number(wk.sun.slice(8))}.{wk.sun.slice(5, 7)} (☀ słonecznie, ☂ deszcz)
+              </span>
+            )}
+            {(labels === 'temp' || labels === 'sea') && (
               <span>
                 {labels === 'temp' ? 'średnia temp. w dzień' : 'woda w morzu'} {monthIn(tempMonthYm).replace(/ \d{4}$/, '')}
               </span>
@@ -508,6 +526,7 @@ export default function App() {
                 { value: 'price', label: <span className="text-[13px]">cena</span> },
                 { value: 'temp', label: <span className="text-[13px]">pogoda</span> },
                 { value: 'sea', label: <span className="text-[13px]">morze</span> },
+                { value: 'forecast', label: <span className="text-[13px]">weekend</span> },
               ]}
             />
           </div>
@@ -576,7 +595,15 @@ export default function App() {
 
           {(filters.dest || activePeriod || (filters.out && !activePeriod)) && (
             <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 text-[14px] sm:px-5">
-              {activePeriod && (
+              {activePeriod?.school && (
+                <span className="text-ink-2">
+                  {activePeriod.name.split(':')[0]}
+                  {activePeriod.region ? ` (${activePeriod.region})` : ''}: wyjazdy mieszczące się między {activePeriod.start.slice(8)}.
+                  {activePeriod.start.slice(5, 7)} a {activePeriod.end.slice(8)}.{activePeriod.end.slice(5, 7)}, {filters.minNights}–{filters.maxNights} nocy
+                  (zmienisz w „Liczba nocy”), najtańszy termin na kierunek.
+                </span>
+              )}
+              {activePeriod && !activePeriod.school && (
                 <span className="text-ink-2">
                   {activePeriod.name}: wyloty {activePeriod.start.slice(8)}.{activePeriod.start.slice(5, 7)} lub dzień wcześniej, powrót
                   najpóźniej {activePeriod.end.slice(8)}.{activePeriod.end.slice(5, 7)}, wszystkie ceny (bez progu rabatu).
@@ -745,6 +772,12 @@ export default function App() {
               <a href="?wycieczki" className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-cyan hover:underline">
                 <Waypoints size={15} aria-hidden="true" />
                 Wycieczki: kilka miast w jednej podróży i wspólny kierunek ze znajomymi
+              </a>
+            </p>
+            <p>
+              <a href="raport.html" className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-cyan hover:underline">
+                <TrendingDown size={15} aria-hidden="true" />
+                Raport cen: co potaniało w tym tygodniu, najtaniej w najbliższym miesiącu, ferie
               </a>
             </p>
             {meta?.feeds && meta.feeds.length > 0 && (

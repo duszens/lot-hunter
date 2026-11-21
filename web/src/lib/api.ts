@@ -19,7 +19,7 @@ export type { TripSettings } from '../../../shared/trip';
 
 export const STATIC = import.meta.env.VITE_STATIC === '1';
 
-export { toQuery, upcomingPeriods, type Filters } from './query';
+export { toQuery, upcomingPeriods, upcomingSchool, type Filters } from './query';
 import { toQuery, type Filters } from './query';
 
 type DealsResult = { deals: Deal[]; candidates: number; tookMs: number };

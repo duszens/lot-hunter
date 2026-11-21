@@ -10,6 +10,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { db } from './db.ts';
 import { addDays, diffDays } from '../../shared/dates.ts';
+import { LEAD_BUCKETS, leadBucket } from '../../shared/route-history.ts';
+import type { Dataset } from '../../shared/engine.ts';
 import type { HistoryFile } from '../../shared/route-history.ts';
 
 db.exec(`
@@ -92,8 +94,50 @@ export function backfill(today: string, origins: string[]) {
   return n;
 }
 
+const med = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+
+/** Krzywa „cena a czas do wylotu” z bieżącego kalendarza: mediana ceny względem typowej w przedziałach dni. */
+export function leadCurve(data: Dataset, today: string, origins: string[]) {
+  const all: number[][] = LEAD_BUCKETS.map(() => []);
+  const routes: Record<string, (number | null)[]> = {};
+  for (const [key, days] of data.calendars) {
+    const [o, d] = key.split('-');
+    if (!origins.includes(o) && !origins.includes(d)) continue;
+    const base = data.baselines.get(key);
+    if (!base) continue;
+    const per: number[][] = LEAD_BUCKETS.map(() => []);
+    for (const f of days.values()) {
+      const b = leadBucket(diffDays(today, f.date));
+      per[b].push(f.price / base);
+      all[b].push(f.price / base);
+    }
+    routes[key] = per.map((xs) => (xs.length >= 3 ? Math.round(med(xs) * 100) / 100 : null));
+  }
+  return { global: all.map((xs) => (xs.length >= 20 ? Math.round(med(xs) * 100) / 100 : null)), routes };
+}
+
+/** Zmiana najtańszej ceny trasy w ostatnich 7 dniach (do raportu tygodniowego). */
+export function weeklyChanges(today: string, origins: string[]) {
+  const from = addDays(today, -7);
+  const rows = db
+    .prepare('SELECT origin, dest, day, min_price FROM route_daily WHERE day >= ? ORDER BY day')
+    .all(from) as { origin: string; dest: string; day: string; min_price: number }[];
+  const by = new Map<string, { first: number; firstDay: string; last: number }>();
+  for (const r of rows) {
+    if (!origins.includes(r.origin)) continue;
+    const k = `${r.origin}-${r.dest}`;
+    const cur = by.get(k);
+    if (!cur) by.set(k, { first: r.min_price, firstDay: r.day, last: r.min_price });
+    else cur.last = r.min_price;
+  }
+  return [...by.entries()].map(([key, v]) => ({ key, from: v.first, fromDay: v.firstDay, now: v.last, change: v.last / v.first - 1 }));
+}
+
 /** Plik data/history.json: dla każdej trasy ceny dzień po dniu od `start` (null = brak danych). */
-export function writeHistory(outDir: string, today: string, origins: string[]) {
+export function writeHistory(outDir: string, today: string, origins: string[], lead?: HistoryFile['lead']) {
   db.prepare('DELETE FROM route_daily WHERE day < ?').run(addDays(today, -400));
   const start = addDays(today, -(HISTORY_DAYS - 1));
   const rows = db
@@ -116,7 +160,7 @@ export function writeHistory(outDir: string, today: string, origins: string[]) {
     if (a.filter((x) => x != null).length < 2) delete routes[k];
     else routes[k] = a;
   }
-  const file: HistoryFile = { version: 1, start: addDays(start, skip), routes };
+  const file: HistoryFile = { version: 1, start: addDays(start, skip), routes, ...(lead ? { lead } : {}) };
   mkdirSync(outDir, { recursive: true });
   const json = JSON.stringify(file);
   writeFileSync(resolve(outDir, 'history.json'), json);

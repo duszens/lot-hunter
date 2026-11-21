@@ -6,12 +6,16 @@
 export interface TripSettings {
   /** Liczba osób (1–4); pokoje 2-osobowe: ceil(osoby / 2). */
   people: number;
-  /** Bagaż na osobę na jeden lot (zł). */
+  /** Bagaż na osobę na jeden lot (zł) — gdy brak `bag`, stała kwota. */
   bagCost: number;
+  /** Rodzaj bagażu (id z BAG_OPTIONS): cena liczona dla każdego lotu wg długości trasy i sezonu (bagPrice). */
+  bag?: string;
   /** Dojazd na lotnisko w jedną stronę na osobę (zł), np. { KTW: 35, KRK: 60 }. */
   transfer: Record<string, number>;
   /** Wydatki na miejscu na osobę dziennie — tyle, ile w Polsce (zł); przeliczane wg poziomu cen w kraju. */
   dailySpend?: number;
+  /** Auto na parkingu przy lotnisku: zł za dobę (za auto, dzielone na osoby, maks. 4 w aucie). */
+  parking?: Record<string, number>;
 }
 
 export const DEFAULT_TRIP: TripSettings = { people: 2, bagCost: 0, transfer: {} };
@@ -24,12 +28,27 @@ export const SPEND_OPTIONS = [
   { id: 'high', label: 'wygodnie, ok. 350 zł/dzień', cost: 350 },
 ] as const;
 
-/** Bagaż u tanich linii: orientacyjne ceny za jeden lot (zależą od trasy i terminu). */
+/** Bagaż u tanich linii: średnie ceny za jeden lot; dokładniej liczy bagPrice (długość trasy, sezon). */
 export const BAG_OPTIONS = [
   { id: 'none', label: 'tylko mały plecak', cost: 0 },
-  { id: 'cabin', label: 'walizka kabinowa 10 kg', cost: 70 },
-  { id: 'checked', label: 'bagaż rejestrowany 20 kg', cost: 150 },
+  { id: 'cabin', label: 'walizka kabinowa 10 kg (ok. 45–105 zł/lot)', cost: 70 },
+  { id: 'checked', label: 'bagaż rejestrowany 20 kg (ok. 95–200 zł/lot)', cost: 140 },
 ] as const;
+
+/**
+ * Cena bagażu za jeden lot przy zakupie razem z biletem (Ryanair/Wizz Air, orientacyjnie, 2026): rośnie z długością
+ * trasy; w szczycie sezonu (lipiec–sierpień, święta) ok. 20% drożej. Kupiony później — zwykle dwa razy drożej.
+ * Walizka 10 kg = pierwszeństwo wejścia z walizką do kabiny (Ryanair) / WIZZ Priority.
+ */
+export function bagPrice(bag: string | undefined, km: number | null, date?: string): number {
+  if (!bag || bag === 'none') return 0;
+  const d = km ?? 1500;
+  const tier = d < 800 ? 0 : d < 1600 ? 1 : d < 2500 ? 2 : 3;
+  const base = bag === 'cabin' ? [45, 65, 85, 105][tier] : [95, 125, 155, 185][tier];
+  const m = date ? Number(date.slice(5, 7)) : 0;
+  const peak = m === 7 || m === 8 || (m === 12 && Number(date!.slice(8, 10)) >= 18);
+  return Math.round((base * (peak ? 1.2 : 1)) / 5) * 5;
+}
 
 /** Miasta, z których najczęściej lata się z KTW/KRK (współrzędne do szacunku dojazdu). */
 export const HOME_CITIES: { id: string; name: string; lat: number; lon: number }[] = [
@@ -94,21 +113,29 @@ export interface CostBreakdown {
 export function tripCost(
   s: TripSettings,
   flights: number,
-  legs: { from: string; to: string }[],
+  legs: { from: string; to: string; date?: string }[],
   homeAirports: string[],
   hotelStayTotal: number | null,
-  local: { spendDays: number; priceLevel: number | null; activeDays: number | null; cityTransfer?: number } = {
+  local: { spendDays: number; priceLevel: number | null; activeDays: number | null; cityTransfer?: number; km?: number | null; days?: number } = {
     spendDays: 0,
     priceLevel: null,
     activeDays: null,
   },
 ): CostBreakdown {
-  const bags = s.bagCost * legs.length;
+  const bags = s.bag ? legs.reduce((a, l) => a + bagPrice(s.bag, local.km ?? null, l.date), 0) : s.bagCost * legs.length;
   // dojazd: na lotnisko wylotu i z lotniska powrotu (lotniska w Polsce, czyli z listy wylotów)
-  const transfer = legs.reduce(
+  let transfer = legs.reduce(
     (sum, l) => sum + (homeAirports.includes(l.from) ? (s.transfer[l.from] ?? 0) : 0) + (homeAirports.includes(l.to) ? (s.transfer[l.to] ?? 0) : 0),
     0,
   );
+  // parking przy lotnisku wylotu na czas wyjazdu (doby od dnia wylotu do dnia powrotu)
+  const first = legs[0];
+  const last = legs[legs.length - 1];
+  const parkDay = first && s.parking?.[first.from];
+  if (parkDay && homeAirports.includes(first.from) && first.date && last.date && legs.length > 1) {
+    const days = Math.round((Date.parse(last.date) - Date.parse(first.date)) / 864e5) + 1;
+    transfer += Math.round(parkingCost(parkDay, days) / Math.min(4, Math.max(1, s.people)));
+  }
   const hotel = hotelStayTotal == null ? null : Math.round((hotelStayTotal * roomsFor(s.people)) / s.people);
   const spending = Math.round((s.dailySpend ?? 0) * local.spendDays * (local.priceLevel ?? 1));
   const cityTransfer = local.cityTransfer ?? 0;
@@ -116,5 +143,8 @@ export function tripCost(
   const perDay = local.activeDays != null && local.activeDays >= 0.5 ? Math.round(total / local.activeDays) : null;
   return { flights, bags, transfer, hotel, cityTransfer, spending, total, perDay };
 }
+
+/** Parking za `days` dób przy stawce dobowej (taryfy długoterminowe: pierwsze dni drożej, potem taniej). */
+export const parkingCost = (perDay: number, days: number) => Math.round(perDay * Math.min(days, 3) + perDay * 0.6 * Math.max(0, days - 3));
 
 export const roomsFor = (people: number) => Math.ceil(Math.max(1, people) / 2);
