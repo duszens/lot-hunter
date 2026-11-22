@@ -50,6 +50,7 @@ export function QuickBar({
       countries: patch.countries ?? [],
       dest: patch.dest ?? '',
       soon: patch.soon ?? false,
+      maxFlight: patch.maxFlight ?? null,
       sort: patch.sort ?? (patch.budget ? 'full' : patch.maxPrice ? 'price' : 'score'),
       minDiscount: showAll ? -100 : defaults.minDiscount,
     });

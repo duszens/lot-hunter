@@ -9,6 +9,7 @@ import { flagEmoji } from '../lib/format';
 import { GUIDE_TITLES, hoursLabel, imgAt, KIND_LABEL, loadGuides, loadWiki, mapsLink, richGuide, type RichGuide, type RichSight, type WikiInfo } from '../lib/sights';
 import { CLIMATE } from '../../../shared/climate';
 import { COUNTRY_INFO, mszUrl } from '../../../shared/travel-info';
+import { practicalLines } from '../../../shared/country-tips';
 import { PRICE_LEVEL } from '../../../shared/price-levels';
 import { durationLabel, trainFor, trainLink } from '../../../shared/trains';
 import { upcomingEvents } from '../../../shared/events';
@@ -290,6 +291,9 @@ function CityView({ code, meta }: { code: string; meta: Meta | null }) {
                 </li>
               )}
               {info?.adapter && <li>Gniazdka typu {info.plugs} — weź przejściówkę</li>}
+              {practicalLines(cc).map((l) => (
+                <li key={l.kind}>{l.text}</li>
+              ))}
               {train && (
                 <li>
                   Pociągiem:{' '}

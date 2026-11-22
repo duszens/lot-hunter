@@ -28,6 +28,8 @@ export interface Filters {
   minSea: number | null;
   /** Dzień (wschód–zachód słońca) od (h). */
   minDaylight: number | null;
+  /** Najdłużej tyle minut lotu (null = bez znaczenia). */
+  maxFlight?: number | null;
   /** Budżet na osobę: wszystko w cenie (zł). */
   budget: number | null;
   sort: SortKey;
@@ -46,6 +48,33 @@ export interface Filters {
   back?: string;
   flex?: number;
 }
+
+/** Filtry domyślne strony głównej (i podstawa zapytań z podstron). */
+export const DEFAULT_FILTERS: Filters = {
+  origins: ['KTW', 'KRK'],
+  tripType: 'return',
+  minNights: 2,
+  maxNights: 7,
+  month: '',
+  period: '',
+  out: '',
+  back: '',
+  flex: 0,
+  soon: false,
+  countries: [],
+  dest: '',
+  maxPrice: null,
+  weekendOnly: false,
+  mixAirports: true,
+  minDiscount: 25,
+  maxLeave: null,
+  minTemp: null,
+  minSea: null,
+  minDaylight: null,
+  maxFlight: null,
+  budget: null,
+  sort: 'score',
+};
 
 const monthRange = (month: string) => {
   if (!month) return { dateFrom: undefined, dateTo: undefined };
@@ -93,6 +122,7 @@ export function toQuery(f: Filters, origins: string[], trip?: TripSettings): Dea
     minTemp: f.minTemp ?? undefined,
     minSea: f.minSea ?? undefined,
     minDaylight: f.minDaylight ?? undefined,
+    maxFlightMin: f.maxFlight ?? undefined,
     budget: f.budget ?? undefined,
     perRoute: f.perRoute ?? 3,
     sort: f.sort,

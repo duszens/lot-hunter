@@ -11,6 +11,7 @@ import { buildIcs, dealEvents, downloadIcs } from '../lib/ics';
 import { newPlan, tripCo2, upsertPlan } from '../lib/plans';
 import { loadGuides } from '../lib/sights';
 import { COUNTRY_INFO, carKmEquivalent, mszUrl } from '../../../shared/travel-info';
+import { practicalLines } from '../../../shared/country-tips';
 import { durationLabel, trainFor, trainLink } from '../../../shared/trains';
 import { eventsFor } from '../../../shared/events';
 import { useTrip } from '../lib/trip';
@@ -135,6 +136,16 @@ export function DealExtras({ deal: d }: { deal: Deal }) {
                 </a>
               </span>
             </p>
+          )}
+          {practicalLines(cc).length > 0 && (
+            <details className="group pl-[23px]">
+              <summary className="cursor-pointer font-semibold text-cyan hover:underline">Na miejscu: napiwki, woda, płatności{info && !info.roaming ? ', roaming' : ''}</summary>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                {practicalLines(cc).map((l) => (
+                  <li key={l.kind}>{l.text}</li>
+                ))}
+              </ul>
+            </details>
           )}
           {train && (
             <p className="flex items-start gap-2">

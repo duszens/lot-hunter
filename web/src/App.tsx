@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Dices, Landmark, Map as MapIcon, PlaneLanding, RefreshCw, Route, Rss, Table2, TrendingDown, Waypoints, X } from 'lucide-react';
+import { CalendarRange, Compass, Dices, Landmark, Map as MapIcon, PlaneLanding, RefreshCw, Route, Rss, Sun, Table2, TrendingDown, Waypoints, X } from 'lucide-react';
 import {
   SORT_KEYS,
   STATIC,
@@ -29,31 +29,9 @@ import { CompareDock } from './components/Compare';
 import { QuickBar } from './components/QuickBar';
 import { SinceLastVisit } from './components/SinceLastVisit';
 import { fetchWeekendWeather, nextWeekend, type WeekendWeather } from './lib/live';
+import { DEFAULT_FILTERS } from './lib/query';
 
-const DEFAULTS: F = {
-  origins: ['KTW', 'KRK'],
-  tripType: 'return',
-  minNights: 2,
-  maxNights: 7,
-  month: '',
-  period: '',
-  out: '',
-  back: '',
-  flex: 0,
-  soon: false,
-  countries: [],
-  dest: '',
-  maxPrice: null,
-  weekendOnly: false,
-  mixAirports: true,
-  minDiscount: 25,
-  maxLeave: null,
-  minTemp: null,
-  minSea: null,
-  minDaylight: null,
-  budget: null,
-  sort: 'score',
-};
+const DEFAULTS: F = DEFAULT_FILTERS;
 
 /** Główne lotniska (przełącznik w nagłówku); pozostałe włącza się w „Więcej”. */
 const PRIMARY = ['KTW', 'KRK'];
@@ -83,6 +61,7 @@ function readUrl(): F {
     minTemp: p.has('temp') ? n('temp', 20) : null,
     minSea: p.has('morze') ? n('morze', 21) : null,
     minDaylight: p.has('dzien') ? n('dzien', 10) : null,
+    maxFlight: p.has('lot') ? n('lot', 180) || null : null,
     budget: p.has('budzet') ? n('budzet', 0) || null : null,
     sort: SORT_KEYS.find((s) => s === p.get('sort')) ?? 'score',
   };
@@ -107,6 +86,7 @@ function writeUrl(f: F, view: View) {
   if (f.minTemp != null) p.set('temp', String(f.minTemp));
   if (f.minSea != null) p.set('morze', String(f.minSea));
   if (f.minDaylight != null) p.set('dzien', String(f.minDaylight));
+  if (f.maxFlight) p.set('lot', String(f.maxFlight));
   if (f.budget) p.set('budzet', String(f.budget));
   if (f.maxPrice) p.set('max', String(f.maxPrice));
   if (f.weekendOnly) p.set('weekend', '1');
@@ -779,6 +759,30 @@ export default function App() {
                 <TrendingDown size={15} aria-hidden="true" />
                 Raport cen: co potaniało w tym tygodniu, najtaniej w najbliższym miesiącu, ferie
               </a>
+            </p>
+            <p>
+              <a href="?urlop" className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-cyan hover:underline">
+                <CalendarRange size={15} aria-hidden="true" />
+                Planer urlopu: jak ułożyć dni urlopu przy świętach, żeby mieć najwięcej wolnego
+              </a>
+            </p>
+            <p>
+              <a href="?dokad" className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-cyan hover:underline">
+                <Compass size={15} aria-hidden="true" />
+                Dokąd polecieć? Kilka pytań i kierunki dopasowane do Ciebie
+              </a>
+            </p>
+            <p>
+              <a href="?wycieczki=dzien" className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-cyan hover:underline">
+                <Sun size={15} aria-hidden="true" />
+                Jednodniowe wypady: rano tam, wieczorem z powrotem
+              </a>
+            </p>
+            <p className="text-[14px] text-ink-2">
+              <a href="tanie-loty.html" className="font-semibold text-cyan hover:underline">Tanie loty według miesięcy i zestawienia</a> ·{' '}
+              <a href="odloty/ktw.html" className="text-cyan hover:underline">odloty z Katowic</a> ·{' '}
+              <a href="odloty/krk.html" className="text-cyan hover:underline">odloty z Krakowa</a> ·{' '}
+              <a href="widzet.html" className="text-cyan hover:underline">widżet na Twoją stronę</a>
             </p>
             {meta?.feeds && meta.feeds.length > 0 && (
               <p>

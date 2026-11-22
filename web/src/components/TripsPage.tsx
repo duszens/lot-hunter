@@ -5,14 +5,14 @@
  * Liczone w przeglądarce na danych z data/pairs.json (loty między kierunkami) i data/lot-hunter.json.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Users, Waypoints, X } from 'lucide-react';
-import { fetchMeetUp, fetchMeta, fetchTrips, type ChainLeg, type GeoAirport, type Itinerary, type MeetUp, type Meta } from '../lib/api';
+import { Plus, Sun, Users, Waypoints, X } from 'lucide-react';
+import { fetchDayTrips, fetchMeetUp, fetchMeta, fetchTrips, type ChainLeg, type DayTrip, type GeoAirport, type Itinerary, type MeetUp, type Meta } from '../lib/api';
 import { dayShort, flagEmoji, money, monthLabel, nightsLabel, time } from '../lib/format';
 import { addDays, todayPL } from '../../../shared/dates';
 import { SiteHeader } from './SiteHeader';
 import { Segmented } from './Filters';
 
-type Tab = 'chain' | 'meet';
+type Tab = 'chain' | 'meet' | 'day';
 
 const chip = (on: boolean) =>
   `inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[14px] font-semibold ${
@@ -53,16 +53,17 @@ const NIGHTS: { id: string; label: string; min: number; max: number }[] = [
 
 export default function TripsPage() {
   const params = new URLSearchParams(location.search);
-  const [tab, setTab] = useState<Tab>(params.get('wycieczki') === 'razem' ? 'meet' : 'chain');
+  const [tab, setTab] = useState<Tab>(params.get('wycieczki') === 'razem' ? 'meet' : params.get('wycieczki') === 'dzien' ? 'day' : 'chain');
   const [meta, setMeta] = useState<Meta | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     fetchMeta().then(setMeta, (e: Error) => setError(e.message));
   }, []);
   useEffect(() => {
-    document.title = tab === 'meet' ? 'Razem ze znajomymi z innych miast — Lot Hunter' : 'Wycieczka po kilku miastach — Lot Hunter';
+    document.title =
+      tab === 'meet' ? 'Razem ze znajomymi z innych miast — Lot Hunter' : tab === 'day' ? 'Jednodniowe wypady samolotem — Lot Hunter' : 'Wycieczka po kilku miastach — Lot Hunter';
     const u = new URL(location.href);
-    u.search = tab === 'meet' ? '?wycieczki=razem' : '?wycieczki';
+    u.search = tab === 'meet' ? '?wycieczki=razem' : tab === 'day' ? '?wycieczki=dzien' : '?wycieczki';
     history.replaceState(null, '', u);
   }, [tab]);
 
@@ -76,7 +77,9 @@ export default function TripsPage() {
             <p className="mt-1 max-w-2xl text-[15px] text-ink-2">
               {tab === 'chain'
                 ? 'Kilka miast w jednej podróży: przylot do jednego, przelot tanimi liniami do kolejnego, powrót z ostatniego.'
-                : 'Znajomi z innych miast: każdy leci ze swojego lotniska, a spotykacie się na miejscu w tych samych dniach.'}
+                : tab === 'day'
+                  ? 'Wylot rano, powrót wieczorem tego samego dnia: bez hotelu, z samym plecakiem, w sobotę nawet bez urlopu.'
+                  : 'Znajomi z innych miast: każdy leci ze swojego lotniska, a spotykacie się na miejscu w tych samych dniach.'}
             </p>
           </div>
           <Segmented
@@ -86,6 +89,7 @@ export default function TripsPage() {
             options={[
               { value: 'chain', label: <span className="flex items-center gap-1.5"><Waypoints size={14} aria-hidden="true" />Kilka miast</span> },
               { value: 'meet', label: <span className="flex items-center gap-1.5"><Users size={14} aria-hidden="true" />Razem ze znajomymi</span> },
+              { value: 'day', label: <span className="flex items-center gap-1.5"><Sun size={14} aria-hidden="true" />Jeden dzień</span> },
             ]}
           />
         </div>
@@ -94,7 +98,7 @@ export default function TripsPage() {
             Nie udało się wczytać danych: {error}
           </p>
         )}
-        {tab === 'chain' ? <ChainView meta={meta} /> : <MeetView meta={meta} />}
+        {tab === 'chain' ? <ChainView meta={meta} /> : tab === 'day' ? <DayView meta={meta} /> : <MeetView meta={meta} />}
       </main>
     </div>
   );
@@ -475,6 +479,125 @@ function MeetView({ meta }: { meta: Meta | null }) {
         Ceny lotów tam i z powrotem za osobę, bez bagażu. Ten sam dzień przylotu i wylotu dla wszystkich; każdy leci najtańszym
         lotem z któregoś ze swoich lotnisk. Dojazd na lotnisko (np. pociągiem do Wiednia) nie jest wliczony.
       </p>
+    </section>
+  );
+}
+
+/* ---------- jednodniowe wypady ---------- */
+
+const hm = (h: number) => `${Math.floor(h)} h${h % 1 >= 0.5 ? ' 30 min' : ''}`;
+
+function DayView({ meta }: { meta: Meta | null }) {
+  const names = useNames(meta);
+  const [origins, setOrigins] = useState<string[]>(['KTW', 'KRK']);
+  const [minHours, setMinHours] = useState(5);
+  const [weekend, setWeekend] = useState(false);
+  const [month, setMonth] = useState('');
+  const [res, setRes] = useState<DayTrip[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+
+  useEffect(() => {
+    if (!meta || !origins.length) return;
+    let live = true;
+    setBusy(true);
+    fetchDayTrips({ origins, mixAirports: true, minHours, weekendOnly: weekend, ...(month ? { from: `${month}-01`, to: monthEnd(month) } : {}) })
+      .then((r) => live && (setRes(r), setErr(null)))
+      .catch((e: Error) => live && setErr(e.message))
+      .finally(() => live && setBusy(false));
+    return () => {
+      live = false;
+    };
+  }, [meta, origins, minHours, weekend, month]);
+
+  // najtańszy wypad do każdego miasta, potem kolejne terminy po rozwinięciu
+  const best = useMemo(() => {
+    const seen = new Set<string>();
+    return (res ?? []).filter((t) => (seen.has(t.dest) ? false : (seen.add(t.dest), true)));
+  }, [res]);
+  const shown = all ? res ?? [] : best;
+
+  return (
+    <section className="mt-5 space-y-4">
+      <div className="space-y-3 rounded-xl border border-line bg-panel p-4">
+        <div>
+          <p className="mb-1.5 text-[13px] text-muted">Wylot i powrót (dowolne z wybranych)</p>
+          <OriginChips meta={meta} value={origins} onChange={setOrigins} />
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1 text-[13px] text-muted">
+            W mieście co najmniej
+            <select value={minHours} onChange={(e) => setMinHours(Number(e.target.value))} className={select}>
+              {[4, 5, 6, 8].map((h) => (
+                <option key={h} value={h}>
+                  {h} godzin
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[13px] text-muted">
+            Kiedy
+            <select value={month} onChange={(e) => setMonth(e.target.value)} className={select}>
+              <option value="">najbliższe pół roku</option>
+              {nextMonths(6).map((m) => (
+                <option key={m} value={m}>
+                  {monthLabel(m)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex h-9 items-center gap-1.5 text-[14px] text-ink-2">
+            <input type="checkbox" className="size-4 accent-[var(--cyan)]" checked={weekend} onChange={(e) => setWeekend(e.target.checked)} />
+            tylko sobota i niedziela
+          </label>
+        </div>
+      </div>
+
+      {err && <p className="text-ink-2">Nie udało się policzyć wypadów: {err}</p>}
+      {busy && !res && <div className="h-40 animate-pulse rounded-xl bg-panel" />}
+      {res && !res.length && (
+        <p className="text-ink-2">Brak wypadów z powrotem tego samego dnia przy tych ustawieniach — spróbuj krócej w mieście albo innego miesiąca.</p>
+      )}
+      {res && res.length > 0 && (
+        <>
+          <p className="text-[14px] text-muted">
+            {all ? `${res.length} wypadów` : `${best.length} miast`} · ceny biletów na osobę, z bagażem podręcznym (mały plecak). Czas w mieście liczymy od
+            godziny po przylocie do 1,5 h przed odlotem.
+          </p>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {shown.map((t) => {
+              const a = names.get(t.dest);
+              return (
+                <li key={`${t.dest}-${t.date}-${t.out.from}-${t.back.to}`} className="rounded-xl border border-line bg-panel p-3.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-[17px] font-bold text-ink">
+                      {a?.city ?? t.dest} <span aria-hidden="true">{flagEmoji(a?.countryCode ?? '')}</span>
+                    </p>
+                    <p className="text-[19px] font-extrabold tabular-nums text-cyan">{money(t.price)}</p>
+                  </div>
+                  <p className="text-[14px] text-ink-2">
+                    <span className="font-semibold text-ink">{dayShort(t.date)}</span> · w mieście ok. <span className="font-semibold text-ink">{hm(t.hours)}</span>
+                    {t.transfer != null && <span className="text-muted"> · dojazd z lotniska tam i z powrotem ok. {money(t.transfer)}</span>}
+                  </p>
+                  <ul className="mt-1.5 divide-y divide-line">
+                    <LegRow l={{ ...t.out, link: t.out.link }} names={names} />
+                    <LegRow l={{ ...t.back, link: t.back.link }} names={names} />
+                  </ul>
+                  <a href={`?zobacz=${t.dest}`} className="mt-1 inline-block text-[13px] font-semibold text-cyan hover:underline">
+                    Co zobaczyć w jeden dzień
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+          {res.length > best.length && (
+            <button type="button" onClick={() => setAll(!all)} className={chip(all)}>
+              {all ? 'Tylko najtańszy termin do każdego miasta' : `Pokaż wszystkie terminy (${res.length})`}
+            </button>
+          )}
+        </>
+      )}
     </section>
   );
 }

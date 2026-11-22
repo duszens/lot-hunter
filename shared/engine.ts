@@ -15,7 +15,7 @@ import { CLIMATE } from './climate.ts';
 import { SEA } from './sea.ts';
 import { PRICE_LEVEL } from './price-levels.ts';
 import { sunDay } from './sun.ts';
-import { onSiteTime, type OnSite } from './onsite.ts';
+import { flightMinutes, onSiteTime, type OnSite } from './onsite.ts';
 import { tripCost, type CostBreakdown, type TripSettings } from './trip.ts';
 import type { FxInfo } from './static-data.ts';
 import { buildConnections, type Via } from './connections.ts';
@@ -118,6 +118,8 @@ export interface DealQuery {
   minSea?: number;
   /** Długość dnia co najmniej (godziny od wschodu do zachodu słońca). */
   minDaylight?: number;
+  /** Najdłużej tyle minut lotu w jedną stronę (szacunek z odległości, jak w `flightMinutes`). */
+  maxFlightMin?: number;
   /** Budżet na osobę: pełny koszt (loty, bagaż, dojazd, nocleg, wydatki) nie wyższy niż (zł). */
   budget?: number;
   /** Osoby, bagaż, dojazd — do pełnego kosztu wyjazdu. */
@@ -490,6 +492,11 @@ export function findDeals(data: Dataset, q: DealQuery, today: string): { deals: 
     if (q.dest && d !== q.dest) continue;
     const destAp = airports.get(d);
     if (q.countries?.length && !q.countries.includes(destAp?.countryCode ?? '')) continue;
+    if (q.maxFlightMin) {
+      const oAp = airports.get(o);
+      const km = oAp && destAp ? haversine(oAp, destAp) : null;
+      if (km != null && flightMinutes(km) > q.maxFlightMin) continue;
+    }
     const outCal = cal.get(outKey)!;
     const baseOut = base.get(outKey);
     if (!baseOut) continue;

@@ -19,6 +19,8 @@ import type { TripSettings } from '../../../shared/trip';
 import { toQuery, type Filters } from './query';
 import { chainIdeas, meetUp as meetUpCalc, multiCity, type ChainQuery, type MeetQuery } from '../../../shared/trips';
 import { addDays } from '../../../shared/dates';
+import { dayTrips as dayTripsCalc, type DayTripQuery } from '../../../shared/daytrips';
+import { AIRPORT_FIX, cheapestTransit, transferOptions } from '../../../shared/airport-transfers';
 
 let staticData: Promise<{ meta: Meta; data: Dataset }> | null = null;
 
@@ -110,6 +112,13 @@ export async function deals(base: string, f: Filters, trip: TripSettings | undef
   return { ...r, tookMs: Math.round(performance.now() - t0) };
 }
 
+/** Kilka zapytań o okazje naraz (np. terminy z planera urlopu) — jedno wywołanie, bez odrzucania starszych. */
+export async function dealsMany(base: string, fs: Filters[], trip: TripSettings | undefined, limit = 4) {
+  const out: Awaited<ReturnType<typeof deals>>['deals'][] = [];
+  for (const f of fs) out.push((await deals(base, f, trip)).deals.slice(0, limit));
+  return out;
+}
+
 /** Wycieczki po kilku miastach: gotowe propozycje (bez `stops`) albo trasy przez wybrane miasta. */
 export async function trips(base: string, q: Omit<ChainQuery, 'from' | 'to'> & { from?: string; to?: string }) {
   const { meta, data } = await loadStatic(base);
@@ -188,4 +197,21 @@ export async function dealById(base: string, id: string, f: Filters, trip: TripS
     trip,
   );
   return findDeals(ds, q, todayPL()).deals.find((d) => d.id === id) ?? null;
+}
+
+/** Jednodniowe wypady (wylot rano, powrót wieczorem tego samego dnia). */
+export async function dayTrips(base: string, q: Omit<DayTripQuery, 'from' | 'to'> & { from?: string; to?: string }) {
+  const { meta, data } = await loadStatic(base);
+  const ds = await withFar(base, meta, data, q.origins);
+  const today = todayPL();
+  const from = q.from && q.from > today ? q.from : addDays(today, 1);
+  const to = q.to ?? addDays(today, 180);
+  const transferOf = (code: string) => {
+    const ap = ds.airports.get(code);
+    if (!ap) return null;
+    const o = cheapestTransit(transferOptions(code, { ...ap, lat: AIRPORT_FIX[code]?.[0] ?? ap.lat, lon: AIRPORT_FIX[code]?.[1] ?? ap.lon }, ds.fx));
+    // taksówka na jednodniowy wypad to nie „najtańszy dojazd” — wtedy nie liczymy
+    return o?.pln != null && o.mode !== 'taxi' ? Math.round(o.pln * 2) : null;
+  };
+  return dayTripsCalc(ds.calendars, ds.airports, { ...q, from, to }, transferOf);
 }

@@ -27,6 +27,7 @@ export interface NlPatch {
   dest?: string;
   sort?: 'price' | 'score' | 'date' | 'full';
   soon?: boolean;
+  maxFlight?: number | null;
 }
 
 export interface NlResult {
@@ -104,6 +105,18 @@ export function parseTrip(text: string, ctx: NlContext): NlResult {
     }
   }
   if (origins.length) patch.origins = origins;
+
+  // długość lotu: „do 3 h lotu”, „max 2,5 godziny lotu”, „krótki lot”
+  {
+    const f = take(/\b(?:do|max|maks\w*|najwyzej|ponizej)?\s*(\d)(?: (5))?\s*(?:h|godz\w*)\s*(?:lotu|lecenia|w powietrzu)\b/);
+    if (f) {
+      patch.maxFlight = Number(f[1]) * 60 + (f[2] ? 30 : 0);
+      understood.push(`do ${f[1]}${f[2] ? ',5' : ''} h lotu`);
+    } else if (take(/\bkrotki\w* lot\w*\b|\bblisko\b/)) {
+      patch.maxFlight = 120;
+      understood.push('do 2 h lotu');
+    }
+  }
 
   // czas: ostatnia chwila, miesiąc
   if (take(/\b(ostatnia chwila|last minute|na juz|jutro|pojutrze|w tym tygodniu|najblizsze dni)\b/)) {

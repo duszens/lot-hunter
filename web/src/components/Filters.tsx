@@ -85,6 +85,7 @@ export function Filters({
     value.minTemp != null,
     value.minSea != null,
     value.minDaylight != null,
+    value.maxFlight != null,
     value.origins.some((o) => extras.some((e) => e.code === o)),
   ].filter(Boolean).length;
   const roundTrip = value.tripType !== 'oneway';
@@ -340,6 +341,20 @@ export function Filters({
               </select>
             </Field>
           )}
+          <Field label="Długość lotu">
+            <select
+              className={selectCls}
+              value={value.maxFlight ?? ''}
+              onChange={(e) => set('maxFlight', e.target.value === '' ? null : Number(e.target.value))}
+            >
+              <option value="">dowolna</option>
+              {[90, 120, 150, 180, 240].map((m) => (
+                <option key={m} value={m}>
+                  do {m % 60 ? `${Math.floor(m / 60)},5` : m / 60} h
+                </option>
+              ))}
+            </select>
+          </Field>
           <Field label="Pogoda na miejscu">
             <select
               className={selectCls}

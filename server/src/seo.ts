@@ -6,6 +6,9 @@
  * tu ta sama treść jest w zwykłym HTML, z linkiem do interaktywnej mapy i do okazji.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { writeCollectionPages } from './seo-extra.ts';
+import { practicalLines } from '../../shared/country-tips.ts';
+import { todayPL } from '../../shared/dates.ts';
 import { resolve } from 'node:path';
 import { transferOptions, TRANSFERS_ASOF, type TransferOption } from '../../shared/airport-transfers.ts';
 import type { Dataset } from '../../shared/engine.ts';
@@ -79,7 +82,7 @@ function page(opts: {
   const en = opts.lang === 'en';
   const nav = en
     ? `<a class="brand" href="${up}">Lot Hunter</a><a href="${up}en/flights.html">Cheap flights from Krakow &amp; Katowice</a><a href="${up}">Deals (Polish)</a>`
-    : `<a class="brand" href="${up}">Lot Hunter</a><a href="${up}">Okazje lotnicze</a><a href="${up}?planer">Planer podróży</a><a href="${up}?wycieczki">Wycieczki</a><a href="${up}raport.html">Raport cen</a><a href="${up}zobacz.html">Co zobaczyć</a><a href="${up}loty.html">Kierunki</a><a href="${up}lotniska.html">Z lotniska do miasta</a>`;
+    : `<a class="brand" href="${up}">Lot Hunter</a><a href="${up}">Okazje lotnicze</a><a href="${up}?planer">Planer podróży</a><a href="${up}?wycieczki">Wycieczki</a><a href="${up}tanie-loty.html">Tanie loty</a><a href="${up}raport.html">Raport cen</a><a href="${up}zobacz.html">Co zobaczyć</a><a href="${up}loty.html">Kierunki</a><a href="${up}lotniska.html">Z lotniska do miasta</a>`;
   return `<!doctype html>
 <html lang="${en ? 'en' : 'pl'}">
 <head>
@@ -110,6 +113,9 @@ ${opts.body}
 </html>
 `;
 }
+
+/** Dowolna strona w wyglądzie stron SEO (strony zbiorcze w seo-extra.ts). */
+export const seoPage = (o: Parameters<typeof page>[0]) => page(o);
 
 /** Strona raportu cen (raport.html) w wyglądzie stron SEO. */
 export const reportPage = (o: { title: string; description: string; canonical: string; body: string; jsonLd?: unknown }) => page({ ...o, depth: 0 });
@@ -252,6 +258,7 @@ Taksówka bez stałej stawki to szacunek z odległości i poziomu cen w kraju. K
 
   urls.push(...writeGuidePages(outRoot, site, [...seen.values()], data, homeOrigins));
   urls.push(...writeRoutePages(outRoot, site, [...seen.values()], data, homeOrigins, meta));
+  urls.push(...writeCollectionPages(outRoot, data, meta, site, homeOrigins, todayPL()));
 
   const today = new Date().toISOString().slice(0, 10);
   writeFileSync(
@@ -318,6 +325,10 @@ ${(() => {
 <ol class="sights">
 ${items}
 </ol>
+${(() => {
+  const lines = practicalLines(a.countryCode);
+  return lines.length ? `<h2>Praktycznie: ${esc(a.country)}</h2><ul>${lines.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>` : '';
+})()}
 <p class="note">Opisy: Lot Hunter. Zdjęcia: Wikimedia Commons (autor i licencja przy zdjęciu)${w?.img ? `; zdjęcie miasta: <a href="${esc(w.file ?? '')}">${esc(w.author ?? '')}</a>` : ''}. Godziny otwarcia i ceny sprawdź przed wyjazdem.</p>`;
     const jsonLd = [
       {

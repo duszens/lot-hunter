@@ -24,6 +24,12 @@ AddType application/manifest+json .webmanifest
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set Permissions-Policy "camera=(), microphone=(), payment=(), usb=()"
 
+  # widżet z okazjami do osadzania na innych stronach (blogi, fora) — jedyna strona, którą wolno wstawić w ramkę
+  <FilesMatch "^widget\.html$">
+    Header always unset X-Frame-Options
+    Header always set Content-Security-Policy "frame-ancestors *"
+  </FilesMatch>
+
   # dane i strona główna: zawsze sprawdzaj, czy jest nowsza wersja
   <FilesMatch "(\.(html|json|webmanifest|xml)|^sw\.js)$">
     Header set Cache-Control "no-cache"

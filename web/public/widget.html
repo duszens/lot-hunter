@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tanie loty z Katowic i Krakowa — Lot Hunter</title>
+<!--
+  Widżet do osadzania na innych stronach: <iframe src="https://lot-hunter.xyz/widget.html?z=KTW&n=5">.
+  Parametry: z = all | KTW | KRK (lotnisko wylotu), n = 3–10 (liczba okazji), motyw = ciemny | jasny.
+  Dane: data/widget.json (generowane przy każdym skanie cen, server/src/seo-extra.ts).
+-->
+<style>
+:root{--bg:#0e151c;--panel:#131d26;--line:#24323f;--ink:#e4ecf1;--ink2:#a9b8c4;--muted:#7d8f9d;--cyan:#5ad2e6;--green:#63db95}
+.light{--bg:#ffffff;--panel:#f4f7f9;--line:#dde4ea;--ink:#13202b;--ink2:#3d4f5c;--muted:#6a7b88;--cyan:#0b7f95;--green:#13804a}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:inherit;text-decoration:none}
+.w{display:flex;flex-direction:column;min-height:100vh;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.h b{font-size:15px}.h span{font-size:12px;color:var(--muted)}
+ul{list-style:none;margin:0;padding:0;flex:1}
+li a{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:8px 12px;border-top:1px solid var(--line)}
+li:first-child a{border-top:0}li a:hover{background:var(--panel)}
+.c{min-width:0}.c b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.c small{color:var(--ink2);font-size:12.5px}
+.p{text-align:right;white-space:nowrap}.p b{color:var(--cyan);font-size:16px}.p small{display:block;color:var(--green);font-size:12px;font-weight:700}
+.f{display:block;padding:8px 12px;border-top:1px solid var(--line);font-size:12.5px;color:var(--cyan);font-weight:700;text-align:center}
+.e{padding:16px 12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="w">
+  <div class="h"><b id="t">Tanie loty</b><span id="u"></span></div>
+  <ul id="l"><li class="e">Wczytywanie…</li></ul>
+  <a class="f" id="m" href="https://lot-hunter.xyz/" target="_blank" rel="noopener">Więcej okazji w Lot Hunter →</a>
+</div>
+<script>
+(function () {
+  var p = new URLSearchParams(location.search);
+  var z = (p.get('z') || 'all').toUpperCase();
+  if (z !== 'KTW' && z !== 'KRK') z = 'ALL';
+  var n = Math.max(3, Math.min(10, parseInt(p.get('n') || '5', 10) || 5));
+  if (p.get('motyw') === 'jasny') document.documentElement.className = 'light';
+  var site = new URL('./', location.href).href;
+  var MON = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
+  function day(d) { return Number(d.slice(8)) + ' ' + MON[Number(d.slice(5, 7)) - 1]; }
+  function flag(cc) { return cc.toUpperCase().replace(/./g, function (c) { return String.fromCodePoint(127397 + c.charCodeAt(0)); }); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  document.getElementById('t').textContent = z === 'KTW' ? 'Tanie loty z Katowic' : z === 'KRK' ? 'Tanie loty z Krakowa' : 'Tanie loty z Katowic i Krakowa';
+  document.getElementById('m').href = site + (z === 'ALL' ? '' : '?z=' + z);
+  fetch(site + 'data/widget.json', { cache: 'no-cache' })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (data) {
+      var list = (data.deals[z] || []).slice(0, n);
+      var ul = document.getElementById('l');
+      ul.textContent = '';
+      if (!list.length) { ul.appendChild(el('li', 'e', 'Chwilowo brak okazji — zajrzyj później.')); return; }
+      list.forEach(function (d) {
+        var a = el('a');
+        a.href = site + d.href;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        var c = el('span', 'c');
+        c.appendChild(el('b', null, d.city + ' ' + flag(d.cc)));
+        c.appendChild(el('small', null, day(d.out) + (d.back ? '–' + day(d.back) : '') + ' · z ' + (d.from === 'KTW' ? 'Katowic' : 'Krakowa')));
+        var pr = el('span', 'p');
+        pr.appendChild(el('b', null, d.price.toLocaleString('pl-PL') + ' zł'));
+        if (d.discount >= 15) pr.appendChild(el('small', null, '−' + d.discount + '%'));
+        a.appendChild(c);
+        a.appendChild(pr);
+        var li = el('li');
+        li.appendChild(a);
+        ul.appendChild(li);
+      });
+      var t = new Date(data.updated);
+      document.getElementById('u').textContent = 'tam i z powrotem · ' + t.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) + ' ' + t.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+    })
+    .catch(function () {
+      var ul = document.getElementById('l');
+      ul.textContent = '';
+      ul.appendChild(el('li', 'e', 'Nie udało się wczytać okazji.'));
+    });
+})();
+</script>
+</body>
+</html>

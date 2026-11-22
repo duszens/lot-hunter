@@ -80,6 +80,28 @@ export function PriceForecastLine({ deal: d }: { deal: Deal }) {
   );
 }
 
+/** Etykieta na liście okazji: „kupuj” / „można poczekać” z prognozy (tylko przy wyraźnym werdykcie). */
+export function ForecastBadge({ deal: d }: { deal: Deal }) {
+  const f = useHistoryFile();
+  const legs = [d.outbound, ...(d.inbound ? [d.inbound] : [])];
+  if (!f?.forecast || legs.some((l) => l.via || l.stops)) return null;
+  const p = priceForecast(
+    f,
+    legs.map((l) => ({ key: `${l.from}-${l.to}`, date: l.date, price: l.price })),
+    new Date().toISOString().slice(0, 10),
+  );
+  if (!p || p.verdict === 'hold') return null;
+  const buy = p.verdict === 'buy';
+  return (
+    <span
+      className={`mt-1 block text-[13px] font-semibold ${buy ? 'text-amber' : 'text-green'}`}
+      title={`Prognoza na ${p.horizon} dni: taniej o 5%+ w ${Math.round(p.pDown * 100)}%, drożej w ${Math.round(p.pUp * 100)}% podobnych przypadków`}
+    >
+      {buy ? 'prognoza: kupuj' : 'prognoza: można czekać'}
+    </span>
+  );
+}
+
 /** Cena a czas do wylotu: słupki (mediana ceny względem typowej) i porada dla tego lotu. */
 export function LeadCurve({ origin, dest, outDate }: { origin: string; dest: string; outDate: string }) {
   const f = useHistoryFile();

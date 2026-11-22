@@ -23,7 +23,7 @@ import { diffDays } from '../../../shared/dates';
 import { PriceChart } from './PriceChart';
 import { DealExtras } from './DealExtras';
 import { RouteMatrix } from './RouteMatrix';
-import { LeadCurve, PriceForecastLine, RouteHistory } from './RouteHistory';
+import { ForecastBadge, LeadCurve, PriceForecastLine, RouteHistory } from './RouteHistory';
 
 /** Link do podstrony „Z lotniska do miasta” (opcjonalnie z trasą do hotelu). */
 export const airportLink = (code: string, hotel?: { name: string; lat: number | null; lon: number | null }) => {
@@ -687,6 +687,7 @@ export function DealRow({
               {money(d.priceDrop)} mniej
             </span>
           )}
+          <ForecastBadge deal={d} />
         </span>
       </button>
 

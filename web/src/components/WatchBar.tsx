@@ -2,10 +2,11 @@
  * Pasek obserwowanych kierunków: najtańszy wyjazd tam i z powrotem i zmiana ceny od poprzedniej wizyty.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Star, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { Bell, BellOff, Star, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { fetchCheapest, type Filters, type TripSettings } from '../lib/api';
 import { getWatched, recordPrices, toggleWatch, useWatched } from '../lib/watch';
 import { flagEmoji, money } from '../lib/format';
+import { disableNotify, enableNotify, notifyEnabled, notifySupported, startTabChecks, syncWatchState } from '../lib/notify';
 
 type Best = Record<string, { price: number; total: number | null; id: string; out: string } | null>;
 
@@ -18,6 +19,32 @@ export function WatchBar({ filters, trip, onPick }: { filters: Filters; trip: Tr
     Object.fromEntries(getWatched().map((w) => [w.code, w.checked && Date.now() - Date.parse(w.checked) > 30 * 60_000 ? w.lastPrice : w.prevPrice])),
   );
   const origins = filters.origins.join(',');
+  const [notify, setNotify] = useState(notifyEnabled);
+  const [notifyMsg, setNotifyMsg] = useState<string | null>(null);
+
+  // lista kierunków dla service workera (powiadomienia) i sprawdzanie, gdy karta jest w tle
+  useEffect(() => {
+    syncWatchState().catch(() => {});
+    startTabChecks();
+  }, [codes]);
+
+  const toggleNotify = async () => {
+    if (notify) {
+      await disableNotify();
+      setNotify(false);
+      setNotifyMsg(null);
+      return;
+    }
+    const r = await enableNotify();
+    setNotify(r.ok);
+    setNotifyMsg(
+      !r.ok
+        ? 'Przeglądarka nie zezwoliła na powiadomienia — możesz to zmienić w ustawieniach strony.'
+        : r.background
+          ? 'Gotowe: sprawdzamy ceny w tle co kilka godzin i powiadomimy o spadku o co najmniej 7%.'
+          : 'Gotowe: powiadomimy o spadku ceny, gdy karta z Lot Hunter jest otwarta (w tle). Po zainstalowaniu strony jako aplikacji w Chrome lub Edge sprawdzamy też przy zamkniętej karcie.',
+    );
+  };
 
   useEffect(() => {
     if (!codes) return;
@@ -40,9 +67,23 @@ export function WatchBar({ filters, trip, onPick }: { filters: Filters; trip: Tr
   if (!watched.length) return null;
   return (
     <div className="rounded-lg border border-line p-3" aria-label="Obserwowane kierunki">
-      <p className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-muted">
-        <Star size={13} className="fill-amber text-amber" aria-hidden="true" /> Obserwowane — najtańszy wyjazd tam i z powrotem (2–7 nocy)
-      </p>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5 text-[13px] font-semibold text-muted">
+          <Star size={13} className="fill-amber text-amber" aria-hidden="true" /> Obserwowane — najtańszy wyjazd tam i z powrotem (2–7 nocy)
+        </p>
+        {notifySupported() && (
+          <button
+            type="button"
+            onClick={toggleNotify}
+            aria-pressed={notify}
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[13px] font-semibold ${notify ? 'text-cyan' : 'text-ink-2 hover:text-ink'}`}
+          >
+            {notify ? <Bell size={13} aria-hidden="true" /> : <BellOff size={13} aria-hidden="true" />}
+            {notify ? 'Powiadomienia włączone' : 'Powiadamiaj o spadkach cen'}
+          </button>
+        )}
+      </div>
+      {notifyMsg && <p className="mb-2 text-[13px] text-ink-2">{notifyMsg}</p>}
       <ul className="flex flex-wrap gap-2">
         {watched.map((w) => {
           const b = best[w.code];

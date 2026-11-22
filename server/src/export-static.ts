@@ -4,8 +4,8 @@
  * `--scan` najpierw pobiera świeże ceny (wtedy plik zawiera też status źródeł).
  * Opcja `--out <katalog>` zmienia katalog docelowy.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { ROOT } from './config.ts';
 import { db } from './db.ts';
@@ -45,11 +45,21 @@ if (!meta.fareCount || !last) {
 }
 
 // kursy walut (siła złotego w krajach docelowych) — błąd NBP nie blokuje publikacji
-try {
-  meta.fx = await fetchFx(meta.countries.map((c) => c.code));
-  console.log(`✔ Kursy NBP: ${Object.keys(meta.fx).length} krajów`);
-} catch (e) {
-  console.error(`✖ Kursy NBP: ${(e as Error).message}`);
+// (ostatnie udane kursy w data/fx.json — przy przerwie w API NBP pokazujemy je zamiast niczego)
+{
+  const fxCache = resolve(dirname(config.dbPath), 'fx.json');
+  try {
+    meta.fx = await fetchFx(meta.countries.map((c) => c.code));
+    writeFileSync(fxCache, JSON.stringify(meta.fx));
+    console.log(`✔ Kursy NBP: ${Object.keys(meta.fx).length} krajów`);
+  } catch (e) {
+    try {
+      meta.fx = JSON.parse(readFileSync(fxCache, 'utf8'));
+      console.error(`✖ Kursy NBP: ${(e as Error).message} — używam ostatnich zapisanych kursów`);
+    } catch {
+      console.error(`✖ Kursy NBP: ${(e as Error).message}`);
+    }
+  }
 }
 
 const dataset = loadDataset();

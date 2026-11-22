@@ -706,6 +706,49 @@ partnerski Travelpayouts, wynajem auta i ubezpieczenie z linkiem partnerskim.
   Fuerteventury, Nadoru, Ibizy, Saragossy i Kutaisi. Uzupełnione tytuły artykułów Wikipedii (także hiszpańskiej, polskiej
   i włoskiej) tam, gdzie brakowało zdjęcia lub położenia: +36 zdjęć, +32 punkty na mapie.
 
+## 13j. Planer urlopu, jednodniowe wypady, quiz, informacje praktyczne, strony zbiorcze, powiadomienia, widżet (22.11.2026)
+
+- **Planer urlopu** (`?urlop`, `LeavePage.tsx`, logika `shared/leave-planner.ts`): kandydaci to okna od 3 do 16 dni, które
+  zaczynają się i kończą dniem wolnym, z najwyżej 10 dniami urlopu i co najmniej 1,4 dnia wolnego na każdy dzień urlopu.
+  Programowanie dynamiczne wybiera najwyżej K okien, które na siebie nie nachodzą, mieszczą się w budżecie urlopu i dają
+  najwięcej dni wolnego. Opcjonalnie jedno z nich musi być latem (czerwiec–wrzesień, co najmniej 9 dni); gdy lato już
+  minęło, ten warunek jest pomijany. Od października domyślnie planujemy następny rok. Do tego kalendarz roku, eksport
+  .ics i najtańsze kierunki dla terminów w horyzoncie cen (`dealsMany` w `static-engine.ts`: jedno wywołanie wątku, bo
+  kolejne zapytania `deals` odrzucają starsze). Parametry w adresie: `rok`, `dni`, `wyjazdy`, `lato=0`.
+- **Jednodniowe wypady** (`?wycieczki=dzien`, zakładka „Jeden dzień”, `shared/daytrips.ts`): wylot i powrót tego samego
+  dnia z dowolnego z wybranych lotnisk. W mieście co najmniej N godzin, licząc od godziny po przylocie do 1,5 h przed
+  odlotem. Przylot do domu najpóźniej o 1:30. Brakującą godzinę przylotu szacujemy z odległości. Dojazd z lotniska liczymy
+  tylko komunikacją, bez taksówki. Kalendarz ma najtańszy lot dnia na trasie, więc część kombinacji może umknąć.
+- **Dokąd polecieć?** (`?dokad`, `QuizPage.tsx`): sześć pytań (co lubisz, kiedy, na ile, budżet, czas lotu, pogoda). Okazje
+  liczy silnik z `perRoute: 1`, a ranking składa się z ceny względem innych kierunków (40 pkt), rabatu, pogody i dopasowania
+  do przewodnika (plaże, zabytki, przyroda) oraz temperatury morza. Każdy wynik ma uzasadnienie.
+- **Filtr długości lotu** (`maxFlight` w filtrach, `?lot=180`; `maxFlightMin` w `DealQuery`): szacunek z odległości
+  (`flightMinutes`). W „Opisz wyjazd” działają frazy „do 3 h lotu”, „max 2,5 godziny lotu” i „krótki lot”.
+- **Informacje praktyczne** (`shared/country-tips.ts`): napiwki, woda z kranu, płatności (karta, gotówka, waluta lokalna
+  przy płatności kartą), roaming poza UE (osobno Wielka Brytania i Szwajcaria) i uwagi dla każdego kraju z `COUNTRY_INFO`.
+  Pokazywane w szczegółach okazji („Na miejscu…”), w przewodniku i na stronach `zobacz/<kod>.html`.
+- **Strony zbiorcze** (`server/src/seo-extra.ts`):
+  - `tanie-loty/<miesiąc>-<rok>.html`: 6–7 kolejnych miesięcy.
+  - `tanie-loty/cieple-kraje.html` (od 22°C), `weekend.html`, `do-300-zl.html`, `jednodniowe.html`, `z-katowic.html`,
+    `z-krakowa.html`.
+  - Spis `tanie-loty.html`.
+  - `odloty/ktw.html` i `odloty/krk.html`: najbliższe 7 dni, godziny i najtańszy lot dnia na trasie.
+  - Wszystkie trafiają do sitemap; w nawigacji stron statycznych jest link „Tanie loty”. Strony z minionych miesięcy zostają
+    na serwerze (deploy niczego nie usuwa), ale wypadają z sitemap.
+- **Powiadomienia o spadkach cen bez serwera** (`web/src/lib/notify.ts`, `web/public/sw.js`): przycisk „Powiadamiaj
+  o spadkach cen” w pasku obserwowanych. Strona zapisuje listę kierunków i ostatnio znane ceny w pamięci podręcznej
+  `lh-watch` (plik `watch-state.json`). Service worker porównuje je z `data/history.json`: najtańszy lot w jedną stronę
+  z KTW lub KRK, ostatni dzień. Powiadomienie systemowe pojawia się przy spadku o co najmniej 7% i 10 zł; kliknięcie otwiera
+  okazje do kierunku. Kiedy sprawdzamy:
+  - w zainstalowanej aplikacji Chrome lub Edge: Periodic Background Sync co ok. 6 h, również przy zamkniętej karcie;
+  - w pozostałych przeglądarkach: co 2 h, gdy karta jest otwarta w tle.
+- **Prognoza na liście**: etykieta „prognoza: kupuj” lub „prognoza: można czekać” przy wyraźnym werdykcie (`ForecastBadge`).
+- **Widżet** (`web/public/widget.html` + `data/widget.json` z każdego skanu; strona z kodem `widzet.html`): `<iframe>` z 3–10
+  okazjami; parametry `z=KTW|KRK`, `n`, `motyw=jasny`. W `.htaccess` tylko `widget.html` może być osadzany w cudzych ramkach
+  (`frame-ancestors *`); reszta zostaje z `SAMEORIGIN`.
+- **Kursy NBP**: bieżąca tabela pobierana z adresu `last/1`, ponawianie zapytań, tabela B opcjonalna. Ostatnie udane kursy są
+  w `data/fx.json` (cache Actions) i służą jako zapas przy przerwie w API.
+
 ## 14. Ograniczenia i rozwiązywanie problemów
 
 - Ceny są za osobę, w jedną stronę, bez bagażu rejestrowanego. Przed zakupem trzeba je sprawdzić u przewoźnika.

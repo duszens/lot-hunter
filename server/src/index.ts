@@ -52,6 +52,7 @@ app.get('/api/deals', async (req) => {
     backTo: isDate(q.backTo) ? q.backTo : undefined,
     maxLeave: q.maxLeave != null && q.maxLeave !== '' ? int(q.maxLeave, 0, 0, 30) : undefined,
     minTemp: q.minTemp != null && q.minTemp !== '' ? int(q.minTemp, 0, -20, 45) : undefined,
+    maxFlightMin: q.maxFlight ? int(q.maxFlight, 0, 30, 1000) || undefined : undefined,
     trip: q.people
       ? {
           people: int(q.people, 2, 1, 4),

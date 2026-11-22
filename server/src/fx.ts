@@ -10,11 +10,13 @@ import type { FxInfo } from '../../shared/static-data.ts';
 type NbpTable = { effectiveDate: string; rates: { code: string; mid: number }[] }[];
 
 /** Ostatnia tabela z okna kilkunastu dni kończącego się w dniu `day` (tabele B są raz w tygodniu). */
-async function tableAt(table: 'a' | 'b', day: string) {
-  // API NBP bywa kapryśne (ten sam adres raz daje 404, raz 200) — ponawiamy, przy drugiej próbie z szerszym oknem
+async function tableAt(table: 'a' | 'b', day: string | 'last') {
+  // API NBP bywa kapryśne (ten sam adres raz daje 404, raz 200) — ponawiamy, przy drugiej próbie z szerszym oknem;
+  // bieżący kurs: adres „ostatnia tabela”, który nie zależy od zakresu dat
   for (let attempt = 0; ; attempt++) {
     try {
-      const t = await getJson<NbpTable>(`https://api.nbp.pl/api/exchangerates/tables/${table}/${addDays(day, attempt ? -30 : -16)}/${day}/?format=json`);
+      const path = day === 'last' ? `${table}/last/1` : `${table}/${addDays(day, attempt ? -30 : -16)}/${day}`;
+      const t = await getJson<NbpTable>(`https://api.nbp.pl/api/exchangerates/tables/${path}/?format=json`);
       const last = t[t.length - 1];
       return { date: last.effectiveDate, rates: new Map(last.rates.map((r) => [r.code, r.mid])) };
     } catch (e) {
@@ -34,8 +36,8 @@ export async function fetchFx(countries: string[]): Promise<Record<string, FxInf
   const yearAgo = addDays(today, -365);
   // tabela A (główne waluty) jest konieczna; tabela B (rzadsze waluty) opcjonalna — jej brak nie kasuje reszty kursów
   const [aNow, bNow, aOld, bOld] = await Promise.all([
-    tableAt('a', today),
-    tableAt('b', today).catch(() => EMPTY),
+    tableAt('a', 'last'),
+    tableAt('b', 'last').catch(() => EMPTY),
     tableAt('a', yearAgo),
     tableAt('b', yearAgo).catch(() => EMPTY),
   ]);

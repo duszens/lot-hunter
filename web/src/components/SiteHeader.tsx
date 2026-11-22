@@ -1,13 +1,14 @@
 /**
  * Nagłówek podstron: logo i nawigacja między częściami serwisu. Na telefonie same ikony z podpisem dla czytników.
  */
-import { Landmark, PlaneLanding, Route, TicketsPlane, Waypoints } from 'lucide-react';
+import { CalendarRange, Landmark, PlaneLanding, Route, TicketsPlane, Waypoints } from 'lucide-react';
 
-export type Section = 'deals' | 'planner' | 'trips' | 'sights' | 'airports';
+export type Section = 'deals' | 'planner' | 'leave' | 'trips' | 'sights' | 'airports' | 'quiz';
 
 export const NAV: { id: Section; href: string; label: string; Icon: typeof Route }[] = [
   { id: 'deals', href: import.meta.env.BASE_URL, label: 'Okazje', Icon: TicketsPlane },
   { id: 'planner', href: '?planer', label: 'Planer podróży', Icon: Route },
+  { id: 'leave', href: '?urlop', label: 'Planer urlopu', Icon: CalendarRange },
   { id: 'trips', href: '?wycieczki', label: 'Wycieczki', Icon: Waypoints },
   { id: 'sights', href: '?zobacz', label: 'Co zobaczyć', Icon: Landmark },
   { id: 'airports', href: '?lotniska', label: 'Z lotniska do miasta', Icon: PlaneLanding },

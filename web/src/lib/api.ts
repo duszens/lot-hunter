@@ -48,6 +48,7 @@ export function dealsParams(q: DealQuery) {
   if (q.minTemp != null) p.set('minTemp', String(q.minTemp));
   if (q.minSea != null) p.set('minSea', String(q.minSea));
   if (q.minDaylight != null) p.set('minDaylight', String(q.minDaylight));
+  if (q.maxFlightMin != null) p.set('maxFlight', String(q.maxFlightMin));
   if (q.budget) p.set('budget', String(q.budget));
   p.set('minDiscount', String(Math.round(q.minDiscount * 100)));
   p.set('perRoute', String(q.perRoute));
@@ -120,6 +121,12 @@ export async function fetchDeals(f: Filters, trip: TripSettings | undefined, sig
   return fetch(`/api/deals?${dealsParams(q)}`, { signal }).then((r) => json<DealsResult>(r));
 }
 
+/** Kilka zapytań o okazje naraz (tylko wersja statyczna): po `limit` najlepszych dla każdego. */
+export async function fetchDealsMany(fs: Filters[], limit = 4): Promise<Deal[][]> {
+  if (!STATIC) return Promise.all(fs.map((f) => fetchDeals(f, undefined).then((r) => r.deals.slice(0, limit))));
+  return call('dealsMany', '', fs, undefined, limit);
+}
+
 export async function fetchWeekends(f: Filters): Promise<WeekendGrid> {
   if (STATIC) return call('weekends', '', f);
   const p = new URLSearchParams({ origins: f.origins.join(','), mixAirports: f.mixAirports ? '1' : '0' });
@@ -157,6 +164,9 @@ export const fetchTrips = (q: Parameters<Engine['trips']>[1]) => call('trips', '
 /** Wspólny kierunek dla osób z różnych lotnisk (tylko wersja statyczna). */
 export const fetchMeetUp = (q: Parameters<Engine['meetUp']>[1]) => call('meetUp', '', q);
 export type { Itinerary, MeetUp, ChainLeg } from '../../../shared/trips';
+/** Jednodniowe wypady (tylko wersja statyczna). */
+export const fetchDayTrips = (q: Parameters<Engine['dayTrips']>[1]) => call('dayTrips', '', q);
+export type { DayTrip, DayLeg } from '../../../shared/daytrips';
 
 /** Historia ceny tras (data/history.json) — wczytywana raz, w głównym wątku (mały plik). */
 let historyFile: Promise<HistoryFile | null> | null = null;

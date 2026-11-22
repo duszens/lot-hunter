@@ -10,8 +10,10 @@ const AirportPage = lazy(() => import('./components/AirportPage'));
 const PlannerPage = lazy(() => import('./components/PlannerPage'));
 const SightsPage = lazy(() => import('./components/SightsPage'));
 const TripsPage = lazy(() => import('./components/TripsPage'));
+const LeavePage = lazy(() => import('./components/LeavePage'));
+const QuizPage = lazy(() => import('./components/QuizPage'));
 const params = new URLSearchParams(location.search);
-const Page = params.has('lotniska') || params.has('lotnisko') ? AirportPage : params.has('planer') ? PlannerPage : params.has('zobacz') ? SightsPage : params.has('wycieczki') ? TripsPage : null;
+const Page = params.has('lotniska') || params.has('lotnisko') ? AirportPage : params.has('planer') ? PlannerPage : params.has('zobacz') ? SightsPage : params.has('wycieczki') ? TripsPage : params.has('urlop') ? LeavePage : params.has('dokad') ? QuizPage : null;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
