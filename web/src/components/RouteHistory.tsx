@@ -4,7 +4,8 @@
  */
 import { useEffect, useState } from 'react';
 import { fetchHistory } from '../lib/api';
-import { LEAD_LABELS, leadAdvice, routeTrend, type HistoryFile, type RouteTrend } from '../../../shared/route-history';
+import { LEAD_LABELS, leadAdvice, priceForecast, routeTrend, type HistoryFile, type RouteTrend } from '../../../shared/route-history';
+import type { Deal } from '../../../shared/engine';
 import { diffDays } from '../../../shared/dates';
 import { dayShort, money } from '../lib/format';
 
@@ -27,7 +28,7 @@ export function useRouteTrend(key: string | null) {
   return t;
 }
 
-function useHistoryFile() {
+export function useHistoryFile() {
   const [f, setF] = useState<HistoryFile | null>(null);
   useEffect(() => {
     let live = true;
@@ -37,6 +38,46 @@ function useHistoryFile() {
     };
   }, []);
   return f;
+}
+
+/**
+ * Prognoza „spadnie czy wzrośnie?” z historii zmian cen podobnych lotów (ta sama odległość do wylotu i podobna cena
+ * względem typowej). Pokazywana tylko, gdy obserwacji jest dość (server/src/forecast.ts).
+ */
+export function PriceForecastLine({ deal: d }: { deal: Deal }) {
+  const f = useHistoryFile();
+  const legs = [d.outbound, ...(d.inbound ? [d.inbound] : [])];
+  if (legs.some((l) => l.via || l.stops)) return null;
+  const today = new Date().toISOString().slice(0, 10);
+  const p = priceForecast(
+    f,
+    legs.map((l) => ({ key: `${l.from}-${l.to}`, date: l.date, price: l.price })),
+    today,
+  );
+  if (!p) return null;
+  const down = Math.round(p.pDown * 100);
+  const up = Math.round(p.pUp * 100);
+  return (
+    <div className="space-y-1.5 pl-[23px]">
+      <p className="text-ink-2">
+        <span className="font-semibold text-ink">Prognoza: </span>
+        <span className={p.verdict === 'buy' ? 'text-amber' : p.verdict === 'wait' ? 'text-green' : ''}>{p.text}</span>
+      </p>
+      <div className="flex h-1.5 overflow-hidden rounded-full bg-panel-3" role="img" aria-label={`Taniej o 5% lub więcej: ${down}%, drożej o 5% lub więcej: ${up}%`}>
+        <span style={{ width: `${down}%`, background: 'var(--green)' }} />
+        <span className="flex-1" />
+        <span style={{ width: `${up}%`, background: 'var(--amber)' }} />
+      </div>
+      <p className="flex justify-between text-[12px] text-muted">
+        <span>taniej o 5%+: {down}%</span>
+        <span>drożej o 5%+: {up}%</span>
+      </p>
+      <p className="text-[12px] text-muted">
+        Z {p.n.toLocaleString('pl-PL')}+ obserwacji podobnych lotów (podobna cena względem typowej, tyle samo dni do wylotu). To
+        statystyka, nie gwarancja.
+      </p>
+    </div>
+  );
 }
 
 /** Cena a czas do wylotu: słupki (mediana ceny względem typowej) i porada dla tego lotu. */

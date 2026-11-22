@@ -137,7 +137,7 @@ export function weeklyChanges(today: string, origins: string[]) {
 }
 
 /** Plik data/history.json: dla każdej trasy ceny dzień po dniu od `start` (null = brak danych). */
-export function writeHistory(outDir: string, today: string, origins: string[], lead?: HistoryFile['lead']) {
+export function writeHistory(outDir: string, today: string, origins: string[], lead?: HistoryFile['lead'], forecast?: HistoryFile['forecast']) {
   db.prepare('DELETE FROM route_daily WHERE day < ?').run(addDays(today, -400));
   const start = addDays(today, -(HISTORY_DAYS - 1));
   const rows = db
@@ -160,7 +160,7 @@ export function writeHistory(outDir: string, today: string, origins: string[], l
     if (a.filter((x) => x != null).length < 2) delete routes[k];
     else routes[k] = a;
   }
-  const file: HistoryFile = { version: 1, start: addDays(start, skip), routes, ...(lead ? { lead } : {}) };
+  const file: HistoryFile = { version: 1, start: addDays(start, skip), routes, ...(lead ? { lead } : {}), ...(forecast ? { forecast } : {}) };
   mkdirSync(outDir, { recursive: true });
   const json = JSON.stringify(file);
   writeFileSync(resolve(outDir, 'history.json'), json);

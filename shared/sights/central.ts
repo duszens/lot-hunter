@@ -182,6 +182,15 @@ export const GUIDES_CENTRAL = [
     ['Wielka Hala Targowa', 'rynek', 1, 'Great Market Hall (Budapest)', 'Neogotycka hala z papryką, salami i lángosem — smażonym plackiem ze śmietaną i serem.'],
     ['Rejs po Dunaju', 'widok', 1, null, 'Rejs wzdłuż oświetlonego parlamentu i zamku — najpiękniej wieczorem.'],
   ]),
+  guide('KSC', 'Košice', 'Drugie miasto Słowacji z jedną z najdłuższych i najładniejszych ulic głównych w Europie Środkowej, gotycką katedrą i tanimi kawiarniami. Dobra baza do Spisza i jaskiń Słowackiego Krasu.', [
+    ['Katedra św. Elżbiety', 'kosciol', 1, 'Cathedral of St. Elizabeth', 'Najdalej na wschód wysunięta gotycka katedra Europy i największy kościół Słowacji, z kryptą Franciszka II Rakoczego.', 'Warto wejść na wieżę północną — widok na całą starówkę.'],
+    ['Ulica Główna', 'plac', 1.5, 'Hlavná ulica', 'Szeroki deptak przez całe stare miasto: barokowe kamienice, teatr, śpiewająca fontanna, kolumna morowa i kawiarnie z ogródkami.'],
+    ['Teatr Państwowy', 'zabytek', 0.5, 'National Theatre Košice', 'Neobarokowy teatr z 1899 r. w środku ulicy Głównej; bilety na operę i balet kosztują zwykle kilkanaście euro.'],
+    ['Muzeum Wschodniosłowackie', 'muzeum', 1.5, 'East Slovak Museum', 'Muzeum ze słynnym Koszyckim Złotym Skarbem — prawie 3000 złotych monet znalezionych w 1935 r. przy remoncie kamienicy.'],
+    ['Jaskinia Jasowska', 'natura', 2, 'Jasov Cave', 'Jaskinia krasowa z naciekami i nietoperzami, wpisana na listę UNESCO w ramach jaskiń Krasu Słowackiego i Aggtelek, ok. 30 km od miasta.'],
+    ['Zamek Spiski', 'wycieczka', 6, 'Spiš Castle', 'Ruiny jednego z największych zamków Europy Środkowej na wapiennym wzgórzu, z listy UNESCO — ok. godziny drogi na zachód.'],
+    ['Gejzer w Herlanach', 'natura', 2, 'Herľany geyser', 'Jedyny w Europie Środkowej zimny gejzer — tryska mniej więcej co półtora dnia na wysokość kilkunastu metrów.', 'Godziny wybuchów publikuje gmina Herlany — sprawdź przed wyjazdem.'],
+  ]),
   guide('WAW', 'Warsaw', 'Odbudowana z ruin starówka, nowoczesne muzea historii i królewskie Łazienki — stolica na długi weekend.', [
     ['Stare Miasto i Zamek Królewski', 'zamek', 2.5, 'Royal Castle, Warsaw', 'Starówka z listy UNESCO, odbudowana po wojnie według obrazów Canaletta, i zamek z apartamentami królewskimi.'],
     ['Muzeum Powstania Warszawskiego', 'muzeum', 2.5, 'Warsaw Uprising Museum', 'Poruszająca, multimedialna historia 63 dni powstania 1944 w dawnej elektrowni tramwajowej.'],

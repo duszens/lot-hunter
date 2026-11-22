@@ -148,7 +148,7 @@ export const GUIDES_IT = [
   ]),
   guide('REG', 'Reggio Calabria', 'Miasto nad Cieśniną Mesyńską z najpiękniejszym nadmorskim bulwarem Włoch, brązami z Riace i Sycylią na wyciągnięcie ręki.', [
     ['Muzeum Narodowe Magna Grecia', 'muzeum', 1.5, 'Riace bronzes', 'Wojownicy z Riace — dwa greckie posągi z brązu sprzed 2500 lat wyłowione z morza w 1972 r., jedne z najcenniejszych na świecie.'],
-    ['Lungomare Falcomatà', 'widok', 1, null, 'Bulwar nazywany „najpiękniejszym kilometrem Włoch”, z widokiem na Sycylię i Etnę po drugiej stronie cieśniny.'],
+    ['Lungomare Falcomatà', 'widok', 1, 'it:Lungomare Falcomatà', 'Bulwar nazywany „najpiękniejszym kilometrem Włoch”, z widokiem na Sycylię i Etnę po drugiej stronie cieśniny.'],
     ['Scilla', 'wycieczka', 3, 'Scilla', 'Mityczna Scylla z zamkiem na skale i dzielnicą rybacką Chianalea na palach, 30 minut pociągiem.'],
     ['Mesyna i Taormina', 'wycieczka', 8, 'Taormina', 'Prom przez cieśninę na Sycylię i Taormina z teatrem greckim nad morzem i widokiem na Etnę.'],
     ['Aspromonte', 'natura', 5, 'Aspromonte National Park', 'Góry nad miastem z wodospadami i szlakami, z których widać jednocześnie Morze Tyrreńskie i Jońskie.'],

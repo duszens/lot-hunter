@@ -108,6 +108,14 @@ export const GUIDES_SOUTH = [
     ['Meczet Gazi Husrev-bega', 'kosciol', 0.5, 'Gazi Husrev-beg Mosque', 'Najważniejszy meczet w Bośni z XVI wieku, z dziedzińcem i fontanną do ablucji.'],
     ['Mostar', 'wycieczka', 8, 'Stari Most', 'Słynny Stary Most nad szmaragdową Neretwą, z którego skaczą nurkowie — ok. 2 h pociągiem.'],
   ]),
+  guide('BNX', 'Banja Luka', 'Zielone miasto nad rzeką Vrbas, stolica Republiki Serbskiej w Bośni i Hercegowinie: twierdza, odbudowany meczet, cerkwie, rafting w kanionie i bardzo niskie ceny.', [
+    ['Twierdza Kastel', 'zamek', 1, 'Kastel Fortress', 'Twierdza nad Vrbasem, zbudowana na miejscu rzymskiego obozu, z murami do spacerów i letnimi koncertami na dziedzińcu.'],
+    ['Meczet Ferhadija', 'kosciol', 0.5, 'Ferhadija', 'Meczet z XVI wieku, wysadzony w 1993 r. i odbudowany z odzyskanych kamieni — otwarty ponownie w 2016 r.'],
+    ['Sobór Chrystusa Zbawiciela', 'kosciol', 0.5, 'Cathedral of Christ the Saviour, Banja Luka', 'Prawosławny sobór ze złotymi kopułami i ścianami z dwukolorowego kamienia w samym centrum miasta.'],
+    ['Rzeka Vrbas i rafting', 'natura', 4, 'Vrbas (river)', 'Kanion Vrbasu tuż za miastem: rafting i kajaki (w 2009 r. odbyły się tu mistrzostwa świata w raftingu), a w mieście tradycyjne łodzie dajak.', 'Sezon na rafting: od kwietnia do października.'],
+    ['Krupa na Vrbasu', 'natura', 2, 'Krupa na Vrbasu', 'Kaskady i stare drewniane młyny wodne nad potokiem, z małym monasterem, ok. 25 km od miasta.'],
+    ['Jajce', 'wycieczka', 6, 'Jajce', 'Miasteczko z wodospadem w samym centrum, twierdzą i młynami na jeziorach Pliva — ok. 1,5 h drogi przez kanion Vrbasu.'],
+  ]),
   guide('SOF', 'Sofia', 'Stolica Bułgarii z cerkwiami, rzymskimi ruinami pod ulicami i górą Witosza na wyciągnięcie ręki.', [
     ['Sobór Aleksandra Newskiego', 'kosciol', 1, 'Alexander Nevsky Cathedral, Sofia', 'Monumentalny sobór ze złotymi kopułami, jeden z największych na Bałkanach, z ikonami w krypcie.'],
     ['Cerkiew Bojana', 'kosciol', 1.5, 'Boyana Church', 'Mała cerkiew na przedmieściu z freskami z 1259 r., zapowiadającymi renesans — z listy UNESCO.'],

@@ -78,11 +78,14 @@ export const GUIDES_WEST = [
     ['Canet-en-Roussillon', 'plaza', 3, 'Canet-en-Roussillon', 'Najbliższa plaża — szeroki piasek i port jachtowy, 20 minut autobusem.'],
   ]),
   guide('FSC', 'Corsica', 'Południowa Korsyka: Bonifacio na białych klifach, Porto-Vecchio i jedne z najpiękniejszych plaż Morza Śródziemnego.', [
-    ['Bonifacio', 'wycieczka', 4, 'Bonifacio', 'Stare miasto zawieszone na wapiennych klifach nad morzem; rejs łodzią pod klify i do grot morskich.'],
+    ['Bonifacio', 'wycieczka', 4, 'Bonifacio, Corse-du-Sud', 'Stare miasto zawieszone na wapiennych klifach nad morzem; rejs łodzią pod klify i do grot morskich.'],
     ['Plaża Palombaggia', 'plaza', 4, null, 'Biały piasek, parasolowate sosny, czerwone skały i turkusowa woda — wizytówka Korsyki.'],
     ['Plaża Santa Giulia', 'plaza', 3, null, 'Płytka laguna z bardzo spokojną wodą, idealna dla dzieci.'],
     ['Aiguilles de Bavella', 'natura', 5, 'Aiguilles de Bavella', 'Poszarpane granitowe iglice w górach — szlaki, sosny i naturalne baseny skalne w potokach.'],
     ['Wyspy Lavezzi', 'natura', 5, 'Lavezzi Islands', 'Rezerwat granitowych wysepek z małymi plażami i krystaliczną wodą, rejsem z Bonifacio.'],
+    ['Porto-Vecchio', 'dzielnica', 2, 'Porto-Vecchio', 'Miasteczko z genueńską cytadelą nad zatoką i salinami — wieczorem pełne życia, a najpiękniejsze plaże wyspy są kilkanaście minut drogi.'],
+    ['Filitosa', 'zabytek', 1.5, 'Filitosa', 'Prehistoryczne stanowisko wśród gajów oliwnych: menhiry z wyrzeźbionymi twarzami i mieczami sprzed ok. 3500 lat.'],
+    ['Sartène', 'dzielnica', 1.5, 'Sartène', '„Najbardziej korsykańskie z korsykańskich miast”: granitowe domy przyklejone do zbocza, wąskie przejścia i widok na dolinę Rizzanese.'],
   ]),
   guide('CRL', 'Brussels', 'Lotnisko Charleroi obsługuje Brukselę (autobus ok. 1 h): Grand-Place, komiksy i czekolada, a Brugia i Gandawa w zasięgu pociągu.', [
     ['Grand-Place', 'plac', 1, 'Grand-Place', 'Jeden z najpiękniejszych placów świata z gotyckim ratuszem i złoconymi domami cechowymi — wieczorem podświetlony.'],

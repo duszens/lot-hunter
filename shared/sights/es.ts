@@ -63,11 +63,13 @@ export const GUIDES_ES = [
     ['Plaże i zatoczki (Caló des Moro)', 'plaza', 4, null, 'Turkusowe zatoczki na południowym wschodzie wyspy; bliżej Palmy — Es Trenc z białym piaskiem.'],
   ]),
   guide('IBZ', 'Ibiza', 'Wyspa imprez, ale też ufortyfikowanej starówki z listy UNESCO, spokojnych zatoczek i najpiękniejszych zachodów słońca na Morzu Śródziemnym.', [
-    ['Dalt Vila', 'zamek', 2, null, 'Otoczone renesansowymi murami stare miasto na wzgórzu, z katedrą i widokiem na port i Formenterę.'],
+    ['Dalt Vila', 'zamek', 2, 'es:Dalt Vila', 'Otoczone renesansowymi murami stare miasto na wzgórzu, z katedrą i widokiem na port i Formenterę.'],
     ['Plaża Ses Salines', 'plaza', 3, null, 'Plaża w parku przyrodniczym z salinami i różowymi flamingami.'],
     ['Cala Comte', 'plaza', 3, 'Cala Comte', 'Zatoczka z turkusową wodą i skałami, słynna z zachodów słońca.'],
     ['Formentera', 'wycieczka', 7, 'Formentera', 'Sąsiednia wyspa z karaibskimi plażami (Ses Illetes), 30–40 minut promem z portu Ibizy.'],
     ['Targ hippisowski Las Dalias', 'rynek', 2, 'Sant Carles de Peralta', 'Sobotni targ rękodzieła w Sant Carles, działający od lat 50. — pamiątka czasów hippisów.'],
+    ['Es Vedrà', 'widok', 2, 'Es Vedrà', 'Skalista wysepka wyrastająca z morza na prawie 400 m, owiana legendami — najpiękniejsza o zachodzie słońca z punktu widokowego nad Cala d’Hort.'],
+    ['Zachód słońca w Sant Antoni', 'widok', 2, 'Sant Antoni de Portmany', 'Nadmorski bulwar z barami, w których pół wyspy ogląda zachód słońca nad zatoką przy muzyce chillout.'],
   ]),
   guide('MAH', 'Menorca', 'Spokojniejsza siostra Majorki: rezerwat biosfery UNESCO, dziewicze zatoczki i dwa urokliwe miasta.', [
     ['Ciutadella', 'dzielnica', 3, 'Ciutadella de Menorca', 'Dawna stolica wyspy z katedrą, pałacami i portem w wąskim fiordzie.'],
@@ -92,11 +94,13 @@ export const GUIDES_ES = [
     ['Puerto de Mogán', 'dzielnica', 2, 'Puerto de Mogán', '„Mała Wenecja” — port z kanałami, białymi domkami i bugenwillami.'],
   ]),
   guide('FUE', 'Fuerteventura', 'Wyspa wiatru i niekończących się plaż — raj dla surferów i kitesurferów, z pustynnymi krajobrazami.', [
-    ['Wydmy Corralejo', 'natura', 3, null, 'Park przyrody z białymi wydmami opadającymi do turkusowego oceanu.'],
+    ['Wydmy Corralejo', 'natura', 3, 'Corralejo', 'Park przyrody z białymi wydmami opadającymi do turkusowego oceanu.'],
     ['Plaża Cofete', 'plaza', 4, 'Cofete', 'Dzika, 12-kilometrowa plaża pod górami Jandía, dostępna szutrową drogą.', 'Silne prądy — kąpiel niebezpieczna.'],
     ['Isla de Lobos', 'wycieczka', 4, 'Lobos Island', 'Mała bezludna wyspa-rezerwat, 15 minut promem z Corralejo; szlak dookoła i laguna do pływania.'],
     ['Betancuria', 'dzielnica', 1.5, 'Betancuria', 'Pierwsza stolica Kanarów, ukryta w dolinie, z kościołem z XVII wieku.'],
     ['Plaże Sotavento', 'plaza', 3, null, 'Laguny i piaski na południu wyspy, światowa arena zawodów windsurfingowych.'],
+    ['El Cotillo', 'plaza', 3, 'El Cotillo', 'Rybacka wioska na zachodnim wybrzeżu z płytkimi turkusowymi lagunami do spokojnej kąpieli, wieżą El Tostón i zachodami słońca nad oceanem.'],
+    ['Jaskinie Ajuy', 'natura', 1.5, 'Ajuy', 'Czarna plaża i nadmorskie jaskinie w najstarszych skałach Wysp Kanaryjskich, dostępne ścieżką wzdłuż klifu.', 'Przy wysokich falach nie schodź na skały przy wejściu do jaskiń.'],
   ]),
   guide('ACE', 'Lanzarote', 'Wulkaniczna wyspa z czarnymi polami lawy i dziełami Césara Manrique wtopionymi w krajobraz.', [
     ['Park Narodowy Timanfaya', 'natura', 3, 'Timanfaya National Park', '„Góry Ognia”: pola lawy z erupcji z XVIII wieku; przewodnicy pokazują gejzery i grillują na cieple z wnętrza ziemi.'],
@@ -123,7 +127,7 @@ export const GUIDES_ES = [
   guide('SDR', 'Santander', 'Elegancki kurort nad Zatoką Biskajską z królewskim pałacem, plażami i bliskością jaskiń z prehistorycznymi malowidłami.', [
     ['Półwysep Magdalena', 'park', 2, 'Palacio de la Magdalena', 'Park na cyplu z pałacem letniej rezydencji królów i małym zoo z fokami.'],
     ['Plaża El Sardinero', 'plaza', 2, 'El Sardinero', 'Szeroka plaża z kasynem i belle époque’owymi hotelami.'],
-    ['Centro Botín', 'muzeum', 1, null, 'Centrum sztuki Renzo Piano zawieszone nad zatoką, z tarasami widokowymi.'],
+    ['Centro Botín', 'muzeum', 1, 'es:Centro Botín', 'Centrum sztuki Renzo Piano zawieszone nad zatoką, z tarasami widokowymi.'],
     ['Santillana del Mar', 'wycieczka', 3, 'Santillana del Mar', 'Średniowieczne miasteczko z kamiennymi domami; obok replika jaskini Altamira z malowidłami sprzed 36 tys. lat.'],
     ['Park Cabárceno', 'natura', 4, 'Cabárceno Natural Park', 'Park w dawnej kopalni, gdzie słonie, niedźwiedzie i żyrafy żyją na dużych wybiegach.'],
   ]),
@@ -138,8 +142,9 @@ export const GUIDES_ES = [
     ['Bazylika del Pilar', 'kosciol', 1, 'Cathedral-Basilica of Our Lady of the Pillar', 'Ogromna barokowa bazylika z kolorowymi kopułami nad Ebro, z freskami Goi.', 'Na jedną z wież wjeżdża winda — widok na rzekę i miasto.'],
     ['Pałac Aljafería', 'zamek', 1.5, 'Aljafería', 'Pałac mauretańskich władców z XI wieku, później siedziba królów Aragonii.'],
     ['Katedra La Seo', 'kosciol', 1, 'La Seo Cathedral', 'Katedra łącząca romanizm, gotyk i mudejar, z kolekcją gobelinów.'],
-    ['Most Kamienny', 'widok', 0.5, null, 'Most z lwami z najpiękniejszym widokiem na Pilar o zmierzchu.'],
-    ['Dzielnica El Tubo', 'dzielnica', 1.5, null, 'Wąskie uliczki pełne barów z tapas.'],
+    ['Most Kamienny', 'widok', 0.5, 'Puente de Piedra (Zaragoza)', 'Most z lwami z najpiękniejszym widokiem na Pilar o zmierzchu.'],
+    ['Dzielnica El Tubo', 'dzielnica', 1.5, 'es:El Tubo (Zaragoza)', 'Wąskie uliczki pełne barów z tapas.'],
+    ['Teatr rzymski Caesaraugusta', 'muzeum', 1, 'es:Teatro romano de Zaragoza', 'Ruiny rzymskiego teatru z I wieku na ok. 6000 widzów, pod nowoczesnym zadaszeniem, z muzeum o antycznym mieście.'],
   ]),
   guide('VIT', 'Vitoria-Gasteiz', 'Zielona stolica Kraju Basków: średniowieczne centrum w kształcie migdała i świetne pintxos.', [
     ['Katedra Santa María', 'kosciol', 1.5, 'Cathedral of Santa María de Vitoria', 'Gotycka katedra zwiedzana w trakcie renowacji — w kasku, po rusztowaniach.'],
@@ -151,8 +156,8 @@ export const GUIDES_ES = [
   guide('GRO', 'Girona', 'Średniowieczne miasto z kolorowymi domami nad rzeką Onyar, a do Barcelony jedzie się stąd niespełna godzinę.', [
     ['Domy nad Onyarem', 'widok', 0.5, 'Onyar', 'Kolorowe fasady nad rzeką oglądane z czerwonego mostu Eiffla.'],
     ['Katedra w Gironie', 'kosciol', 1, 'Girona Cathedral', 'Katedra z najszerszą gotycką nawą świata i monumentalnymi schodami.'],
-    ['Mury miejskie', 'zamek', 1, null, 'Spacer po murach z widokami na dachy starówki i Pireneje.'],
-    ['Dzielnica żydowska El Call', 'dzielnica', 1, null, 'Jedna z najlepiej zachowanych dzielnic żydowskich w Europie.'],
+    ['Mury miejskie', 'zamek', 1, 'es:Muralla de Gerona', 'Spacer po murach z widokami na dachy starówki i Pireneje.'],
+    ['Dzielnica żydowska El Call', 'dzielnica', 1, 'es:Barrio judío de Gerona', 'Jedna z najlepiej zachowanych dzielnic żydowskich w Europie.'],
     ['Barcelona', 'wycieczka', 8, 'Barcelona', 'Szybki pociąg dowozi do centrum Barcelony w ok. 40 minut.'],
   ]),
   guide('REU', 'Reus', 'Rodzinne miasto Gaudíego, w zasięgu rzymskiej Tarragony, plaż Costa Dorada i parku PortAventura.', [

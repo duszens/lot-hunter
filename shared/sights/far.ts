@@ -53,10 +53,11 @@ export const GUIDES_FAR = [
     ['Muzeum Sztuki Nowoczesnej', 'muzeum', 1.5, 'Mohammed VI Museum of Modern and Contemporary Art', 'Pierwsze w Maroku muzeum sztuki nowoczesnej, z pracami marokańskich artystów XX wieku.'],
   ]),
   guide('NDR', 'Nador', 'Północno-wschodnie Maroko nad laguną Marchica, przy granicy z hiszpańską Melillą.', [
-    ['Laguna Marchica', 'natura', 2, null, 'Jedna z największych lagun Morza Śródziemnego, oddzielona od morza mierzeją, z promenadą i ptakami wodnymi.'],
+    ['Laguna Marchica', 'natura', 2, 'es:Mar Chica', 'Jedna z największych lagun Morza Śródziemnego, oddzielona od morza mierzeją, z promenadą i ptakami wodnymi.'],
     ['Melilla', 'wycieczka', 4, 'Melilla', 'Hiszpańskie miasto w Afryce z ufortyfikowaną starówką Melilla la Vieja i dzielnicą modernistycznych kamienic.', 'Weź paszport — przejście graniczne bywa zatłoczone.'],
     ['Las Gourougou', 'natura', 2, 'Mount Gurugu', 'Zalesiona góra nad miastem z widokiem na lagunę i Melillę, z dzikimi makakami.'],
     ['Przylądek Trzech Widełek', 'natura', 3, 'Cape Three Forks', 'Dziki półwysep z klifami, latarnią i ukrytymi zatoczkami z krystaliczną wodą.'],
+    ['Saïdia', 'plaza', 4, 'Saïdia', 'Kilkanaście kilometrów piaszczystej plaży nad Morzem Śródziemnym z mariną i promenadą, ok. godziny drogi na wschód.'],
   ]),
   guide('OUD', 'Oujda', 'Miasto na wschodnim krańcu Maroka, przy granicy z Algierią: autentyczna medyna, góry Beni Snassen i plaże Saïdii.', [
     ['Medyna Oujdy', 'dzielnica', 2, 'Oujda', 'Otoczona murami medyna z bramą Bab Sidi Abdelouahab i targami, prawie bez turystów — Maroko na co dzień.'],
@@ -104,13 +105,14 @@ export const GUIDES_FAR = [
     ['Kanion Martwili', 'natura', 3, null, 'Wąwóz z turkusową wodą i wodospadami, przez który płynie się pontonem.'],
     ['Jaskinia Prometeusza', 'natura', 2, 'Prometheus Cave', 'Ponad kilometr podziemnej trasy z naciekami i podświetlonymi salami; na końcu rejs podziemną rzeką.'],
     ['Katedra Bagrati', 'kosciol', 1, 'Bagrati Cathedral', 'Katedra z XI wieku na wzgórzu nad miastem, symbol zjednoczonej Gruzji.'],
-    ['Kanion Okatse', 'natura', 3, null, 'Metalowa kładka przyczepiona do ściany kanionu nad przepaścią i wodospad Kinchkha w okolicy.'],
+    ['Kanion Okatse', 'natura', 3, 'Okatse Canyon Natural Monument', 'Metalowa kładka przyczepiona do ściany kanionu nad przepaścią i wodospad Kinchkha w okolicy.'],
+    ['Monastyr Motsameta', 'kosciol', 1, 'Motsameta Monastery', 'Mały monastyr na skalnym cyplu nad zakolem rzeki, kilka kilometrów od Gelati — oba łatwo połączyć w jedną wycieczkę.'],
   ]),
   guide('NQZ', 'Astana', 'Futurystyczna stolica Kazachstanu, zbudowana od zera na stepie: architektura Fostera, ogromne meczety i ekstremalne zimy. Paszport wymagany.', [
     ['Bajterek', 'widok', 1, 'Bayterek Tower', '97-metrowa wieża z „złotym jajem” na szczycie, w którym można przyłożyć dłoń do odcisku ręki prezydenta Nazarbajewa.'],
-    ['Chan Szatyr', 'zabytek', 1.5, 'Khan Shatyr Entertainment Center', 'Największy namiot świata projektu Normana Fostera, w środku z plażą z piaskiem z Malediwów i całoroczną temperaturą lata.'],
+    ['Chan Szatyr', 'zabytek', 1.5, 'pl:Chan Szatyr', 'Największy namiot świata projektu Normana Fostera, w środku z plażą z piaskiem z Malediwów i całoroczną temperaturą lata.'],
     ['Pałac Pokoju i Pojednania', 'zabytek', 1, 'Palace of Peace and Reconciliation', 'Szklana piramida Fostera dla przywódców religii świata, z operą i witrażem z gołębiami na szczycie.'],
-    ['Meczet Hazrata Sułtana', 'kosciol', 1, 'Hazrat Sultan Mosque', 'Jeden z największych meczetów Azji Środkowej, biały z turkusowymi kopułami.'],
+    ['Meczet Hazrata Sułtana', 'kosciol', 1, 'pl:Meczet Äzyret Sułtan', 'Jeden z największych meczetów Azji Środkowej, biały z turkusowymi kopułami.'],
     ['Muzeum Narodowe', 'muzeum', 2, 'National Museum of the Republic of Kazakhstan', 'Historia stepu od nomadów po kosmodrom Bajkonur, ze Złotym Człowiekiem — wojownikiem w złotej zbroi scytyjskiej.'],
   ]),
   guide('ICN', 'Seoul', 'Metropolia pałaców dynastii Joseon, K-popu, technologii i ulicznego jedzenia. Z lotniska Incheon do centrum ok. godziny pociągiem AREX.', [

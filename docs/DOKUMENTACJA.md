@@ -559,7 +559,7 @@ Kod: `web/src/components/PlannerPage.tsx`, logika `web/src/lib/plans.ts`. Wszyst
 
 ## 13d. Co warto zobaczyć (podstrona `?zobacz`, strony SEO `zobacz/<kod>.html`)
 
-- Treść: `shared/sights/*.ts` — 177 przewodników, ok. 950 miejsc, pisane ręcznie po polsku (rodzaj, czas zwiedzania, opis,
+- Treść: `shared/sights/*.ts` — 179 przewodników, ok. 980 miejsc, pisane ręcznie po polsku (rodzaj, czas zwiedzania, opis,
   wskazówka, tytuł artykułu Wikipedii). Lotniska tego samego miasta: `ALIASES`; nazwy regionów: `titles.ts`.
 - `node scripts/build-sights.mjs [plik danych]` dokłada z Wikipedii położenie, link (polski artykuł, jeśli jest) i zdjęcie
   z Wikimedia Commons z autorem i licencją → `shared/sights/wiki.json` (zapis skrócony, rozwijany w `types.ts → expandWiki`).
@@ -684,6 +684,27 @@ partnerski Travelpayouts, wynajem auta i ubezpieczenie z linkiem partnerskim.
   Na telefonie otwiera się udostępnianie pliku, na komputerze plik się pobiera.
 - **Pogoda w weekend na mapie** (podpisy „weekend”): prognoza Open-Meteo na najbliższą sobotę i niedzielę dla wszystkich
   kierunków naraz (zapytanie z listą współrzędnych). ☀ oznacza słonecznie, ☂ szansę deszczu co najmniej 50%.
+
+## 13i. Prognoza cen i lepsze przewodniki (22.11.2026)
+
+- **Prognoza „spadnie czy wzrośnie?”** (`server/src/forecast.ts` → `history.json.forecast`, `priceForecast` w
+  `shared/route-history.ts`, `PriceForecastLine` w `RouteHistory.tsx`, pod „Kupić teraz?” w szczegółach okazji).
+  - Model uczy się na naszej historii zmian cen (`fare_history`, ostatnie 90 dni). Dla każdego lotu i każdego dnia
+    obserwacji sprawdzamy, co działo się z ceną przez kolejne 3, 7 i 14 dni: czy dało się kupić taniej o 5% lub więcej
+    i czy na końcu okna lot był droższy o 5% lub więcej.
+  - Obserwacje są grupowane według dni do wylotu (przedziały jak w krzywej cen) i ceny względem typowej ceny trasy
+    (mediana obecnego kalendarza; progi 0,75 / 0,9 / 1,1 / 1,3). Gdy komórka ma za mało danych, bierzemy sam przedział dni.
+  - Komórka liczy się od 150 obserwacji z co najmniej 5 tras. Horyzont pokazujemy dopiero, gdy jest oparty na co najmniej
+    5 różnych dniach obserwacji (`FORECAST_MIN_DAYS`). Prognoza 3-dniowa pojawi się więc ok. 26.11, 7-dniowa ok. 30.11,
+    a 14-dniowa ok. 7.12.2026. Strona wybiera najdłuższy horyzont krótszy niż czas do wylotu.
+  - Werdykt: „Kupuj”, gdy podobne loty drożały w co najmniej 35% przypadków i o 10 pkt częściej niż taniały; „Można
+    poczekać” w odwrotnej sytuacji; w pozostałych „Bez wyraźnego kierunku”. Przy wyjeździe tam i z powrotem łączymy oba
+    loty średnią ważoną ceną.
+  - Strumieniowe czytanie bazy i histogram zmian (co 1 pkt proc.): ok. 3 s przy 200 tys. wpisów, pamięć nie rośnie
+    z wielkością historii. Plik `history.json` rośnie o ok. 10 KB.
+- **Przewodniki**: nowe Koszyce (KSC) i Banja Luka (BNX). Dopisane miejsca dla Figari (Porto-Vecchio, Filitosa, Sartène),
+  Fuerteventury, Nadoru, Ibizy, Saragossy i Kutaisi. Uzupełnione tytuły artykułów Wikipedii (także hiszpańskiej, polskiej
+  i włoskiej) tam, gdzie brakowało zdjęcia lub położenia: +36 zdjęć, +32 punkty na mapie.
 
 ## 14. Ograniczenia i rozwiązywanie problemów
 

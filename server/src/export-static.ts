@@ -21,6 +21,7 @@ import { fetchFx } from './fx.ts';
 import { writeSeoPages } from './seo.ts';
 import { writeFeeds } from './feeds.ts';
 import { backfill, leadCurve, recordToday, writeHistory } from './route-history.ts';
+import { trainForecast } from './forecast.ts';
 import { writeReport } from './report.ts';
 
 const outIdx = process.argv.indexOf('--out');
@@ -82,7 +83,16 @@ try {
   const histOrigins = [...config.origins, ...config.farOrigins];
   const n = backfill(today, histOrigins);
   recordToday(today, histOrigins);
-  const h = writeHistory(outDir, today, histOrigins, leadCurve({ ...dataset, calendars: new Map([...dataset.calendars, ...(dataset.far ?? [])]), baselines: new Map([...dataset.baselines, ...(dataset.farBaselines ?? [])]) }, today, histOrigins));
+  const lead = leadCurve({ ...dataset, calendars: new Map([...dataset.calendars, ...(dataset.far ?? [])]), baselines: new Map([...dataset.baselines, ...(dataset.farBaselines ?? [])]) }, today, histOrigins);
+  let forecast;
+  try {
+    const t0 = Date.now();
+    forecast = trainForecast(today, histOrigins);
+    console.log(`✔ Prognoza cen: ${forecast ? `horyzonty ${Object.keys(forecast.cells).join(', ') || 'brak (za mało dni)'}` : 'brak danych'} w ${Date.now() - t0} ms`);
+  } catch (e) {
+    console.error(`✖ Prognoza cen: ${(e as Error).message}`);
+  }
+  const h = writeHistory(outDir, today, histOrigins, lead, forecast);
   console.log(`✔ Historia cen tras: ${h.routes} tras, ${h.days} dni${n ? ` (odtworzono ${n} wpisów)` : ''}, ${Math.round(h.bytes / 1024)} KB`);
 } catch (e) {
   console.error(`✖ Historia cen tras: ${(e as Error).message}`);

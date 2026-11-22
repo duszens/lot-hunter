@@ -52,7 +52,7 @@ export const GUIDES_NORTH = [
   guide('VXO', 'Växjö', '„Najbardziej zielone miasto Europy” w krainie szkła, lasów i jezior Smalandii — i kraj dzieciństwa Astrid Lindgren.', [
     ['Królestwo Szkła', 'wycieczka', 5, 'Kingdom of Crystal', 'Huty szkła Kosta i Orrefors w lasach, gdzie zobaczysz dmuchanie szkła i kupisz wyroby z drugiego gatunku taniej.'],
     ['Katedra w Växjö', 'kosciol', 0.5, 'Växjö Cathedral', 'Katedra z XII wieku z nowoczesnym wnętrzem i szklanym Drzewem Życia artysty z pobliskich hut.'],
-    ['Szwedzkie Muzeum Szkła', 'muzeum', 1.5, null, 'Największa kolekcja szkła w Skandynawii i historia emigracji Szwedów do Ameryki w sąsiednim budynku.'],
+    ['Szwedzkie Muzeum Szkła', 'muzeum', 1.5, 'sv:Smålands museum', 'Największa kolekcja szkła w Skandynawii i historia emigracji Szwedów do Ameryki w sąsiednim budynku.'],
     ['Zamek Kronoberg', 'zamek', 1, 'Kronoberg Castle', 'Ruiny średniowiecznego zamku na wysepce na jeziorze Helgasjön, połączonej mostkiem.'],
     ['Świat Astrid Lindgren', 'wycieczka', 7, 'Astrid Lindgren\'s World', 'Park tematyczny w Vimmerby z domem Pippi, Bullerbyn i przedstawieniami na żywo — ok. 2 h drogi.'],
   ]),

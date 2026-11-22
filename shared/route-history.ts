@@ -14,7 +14,37 @@ export interface HistoryFile {
    * z bieżącego kalendarza (wszystkie trasy i każda osobno; null = za mało lotów).
    */
   lead?: { global: (number | null)[]; routes: Record<string, (number | null)[]> };
+  /** Prognoza z historii zmian cen (server/src/forecast.ts). */
+  forecast?: {
+    /** Pierwszy dzień obserwacji użytych do nauki. */
+    since: string;
+    /** Horyzont → liczba różnych dni obserwacji, na których oparto prognozę. */
+    days: Record<string, number>;
+    /** Horyzont (dni) → komórki [przedział dni do wylotu × przedział ceny względem typowej] (indeks lead * 5 + ratio). */
+    cells: Record<string, (ForecastCell | null)[]>;
+    /** Horyzont → przedział dni do wylotu (bez podziału na cenę) — gdy komórka ma za mało obserwacji. */
+    leads: Record<string, (ForecastCell | null)[]>;
+    /** Typowa cena lotu w jedną stronę na trasie "KTW-AGP" (mediana obecnego kalendarza). */
+    base: Record<string, number>;
+  };
 }
+
+/** [liczba obserwacji, odsetek „było taniej o 5%+”, odsetek „na końcu droższy o 5%+”, mediana zmiany ceny na końcu okna]. */
+export type ForecastCell = [number, number, number, number];
+
+/** Horyzonty prognozy (dni). */
+export const FORECAST_HORIZONS = [3, 7, 14];
+/** Minimalna liczba obserwacji w komórce. */
+export const FORECAST_MIN_N = 150;
+/** Minimalna liczba różnych dni obserwacji (przy 1–2 dniach wynik zależy od przypadku). */
+export const FORECAST_MIN_DAYS = 5;
+/** Granice przedziałów „cena / typowa cena trasy”. */
+export const RATIO_EDGES = [0.75, 0.9, 1.1, 1.3];
+export const ratioBucket = (r: number) => {
+  let i = 0;
+  while (i < RATIO_EDGES.length && r >= RATIO_EDGES[i]) i++;
+  return i;
+};
 
 /** Granice przedziałów „dni do wylotu”. */
 export const LEAD_BUCKETS = [0, 7, 14, 28, 56, 90];
@@ -92,3 +122,66 @@ export function routeTrend(file: HistoryFile | null, key: string): RouteTrend | 
   const avg = Math.round(points.reduce((a, p) => a + p.price, 0) / points.length);
   return { points, now, min: min.price, minDay: min.day, max, avg, lowestForDays: days >= 1 ? days : null, allTimeLow: k < 0 };
 }
+
+export interface PriceForecast {
+  /** Horyzont prognozy w dniach. */
+  horizon: number;
+  /** Szansa, że w tym czasie da się kupić taniej (o 5%+). */
+  pDown: number;
+  /** Szansa, że na końcu okna cena będzie wyższa (o 5%+). */
+  pUp: number;
+  /** Typowa zmiana ceny (mediana, ułamek). */
+  change: number;
+  /** Na ilu obserwacjach oparta prognoza. */
+  n: number;
+  verdict: 'buy' | 'wait' | 'hold';
+  text: string;
+}
+
+/**
+ * Prognoza dla wyjazdu z lotów `legs` (każdy: trasa, dzień wylotu, cena). Wylot za `days` dni.
+ * Dla każdego lotu bierzemy najdłuższy horyzont z dość dużą liczbą obserwacji (najpierw komórka z ceną względem typowej,
+ * potem sam przedział dni do wylotu); wyniki lotów łączymy średnią ważoną ceną.
+ */
+export function priceForecast(file: HistoryFile | null, legs: { key: string; date: string; price: number }[], today: string): PriceForecast | null {
+  const f = file?.forecast;
+  if (!f || !legs.length) return null;
+  const R = RATIO_EDGES.length + 1;
+  const toDep = Math.min(...legs.map((l) => diffDaysUTC(today, l.date)));
+  for (const H of [...FORECAST_HORIZONS].reverse()) {
+    if (toDep <= H) continue; // prognoza na okno dłuższe niż czas do wylotu nie ma sensu
+    const picks: { c: ForecastCell; w: number }[] = [];
+    for (const l of legs) {
+      const lb = leadBucket(diffDaysUTC(today, l.date));
+      const b = f.base[l.key];
+      const c = (b ? f.cells[H]?.[lb * R + ratioBucket(l.price / b)] : null) ?? f.leads[H]?.[lb];
+      if (!c) break;
+      picks.push({ c, w: l.price });
+    }
+    if (picks.length !== legs.length) continue;
+    const W = picks.reduce((a, p) => a + p.w, 0) || 1;
+    const avg = (i: 1 | 2 | 3) => picks.reduce((a, p) => a + p.c[i] * p.w, 0) / W;
+    const pDown = avg(1);
+    const pUp = avg(2);
+    const change = avg(3);
+    const n = Math.min(...picks.map((p) => p.c[0]));
+    const pct = (x: number) => `${Math.round(x * 100)}%`;
+    const within = H === 3 ? '3 dni' : H === 7 ? 'tygodnia' : '2 tygodni'; // „w ciągu …”
+    let verdict: PriceForecast['verdict'];
+    let text: string;
+    if (pUp >= 0.35 && pUp >= pDown + 0.1) {
+      verdict = 'buy';
+      text = `Kupuj: podobne loty w ciągu ${within} częściej drożały (${pct(pUp)}) niż taniały (${pct(pDown)}).`;
+    } else if (pDown >= 0.35 && pDown >= pUp + 0.1) {
+      verdict = 'wait';
+      text = `Można poczekać: w ${pct(pDown)} podobnych przypadków w ciągu ${within} dało się kupić taniej o 5% lub więcej (drożały w ${pct(pUp)}).`;
+    } else {
+      verdict = 'hold';
+      text = `Bez wyraźnego kierunku: w ciągu ${within} podobne loty taniały w ${pct(pDown)}, drożały w ${pct(pUp)} przypadków.`;
+    }
+    return { horizon: H, pDown, pUp, change, n, verdict, text };
+  }
+  return null;
+}
+
+const diffDaysUTC = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);

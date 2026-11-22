@@ -11,10 +11,20 @@ type NbpTable = { effectiveDate: string; rates: { code: string; mid: number }[] 
 
 /** Ostatnia tabela z okna kilkunastu dni kończącego się w dniu `day` (tabele B są raz w tygodniu). */
 async function tableAt(table: 'a' | 'b', day: string) {
-  const t = await getJson<NbpTable>(`https://api.nbp.pl/api/exchangerates/tables/${table}/${addDays(day, -16)}/${day}/?format=json`);
-  const last = t[t.length - 1];
-  return { date: last.effectiveDate, rates: new Map(last.rates.map((r) => [r.code, r.mid])) };
+  // API NBP bywa kapryśne (ten sam adres raz daje 404, raz 200) — ponawiamy, przy drugiej próbie z szerszym oknem
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const t = await getJson<NbpTable>(`https://api.nbp.pl/api/exchangerates/tables/${table}/${addDays(day, attempt ? -30 : -16)}/${day}/?format=json`);
+      const last = t[t.length - 1];
+      return { date: last.effectiveDate, rates: new Map(last.rates.map((r) => [r.code, r.mid])) };
+    } catch (e) {
+      if (attempt >= 2) throw e;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
 }
+
+const EMPTY = { date: '', rates: new Map<string, number>() };
 
 /** Jednostka do pokazania: 1 EUR = 4,25 zł, ale 100 HUF = 1,10 zł. */
 const unitFor = (rate: number) => (rate < 0.005 ? 1000 : rate < 0.5 ? 100 : 1);
@@ -22,11 +32,12 @@ const unitFor = (rate: number) => (rate < 0.005 ? 1000 : rate < 0.5 ? 100 : 1);
 export async function fetchFx(countries: string[]): Promise<Record<string, FxInfo>> {
   const today = todayPL();
   const yearAgo = addDays(today, -365);
+  // tabela A (główne waluty) jest konieczna; tabela B (rzadsze waluty) opcjonalna — jej brak nie kasuje reszty kursów
   const [aNow, bNow, aOld, bOld] = await Promise.all([
     tableAt('a', today),
-    tableAt('b', today),
+    tableAt('b', today).catch(() => EMPTY),
     tableAt('a', yearAgo),
-    tableAt('b', yearAgo),
+    tableAt('b', yearAgo).catch(() => EMPTY),
   ]);
   const out: Record<string, FxInfo> = {};
   for (const cc of countries) {

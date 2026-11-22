@@ -23,7 +23,7 @@ import { diffDays } from '../../../shared/dates';
 import { PriceChart } from './PriceChart';
 import { DealExtras } from './DealExtras';
 import { RouteMatrix } from './RouteMatrix';
-import { LeadCurve, RouteHistory } from './RouteHistory';
+import { LeadCurve, PriceForecastLine, RouteHistory } from './RouteHistory';
 
 /** Link do podstrony „Z lotniska do miasta” (opcjonalnie z trasą do hotelu). */
 export const airportLink = (code: string, hotel?: { name: string; lat: number | null; lon: number | null }) => {
@@ -350,6 +350,7 @@ function DealFacts({ deal: d }: { deal: Deal }) {
             {advice.text}
           </span>
         </p>
+        <PriceForecastLine deal={d} />
         {d.leave && (
           <p className="flex items-start gap-2 text-ink-2">
             <CalendarDays size={15} className="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
