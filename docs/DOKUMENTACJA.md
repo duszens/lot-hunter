@@ -749,6 +749,45 @@ partnerski Travelpayouts, wynajem auta i ubezpieczenie z linkiem partnerskim.
 - **Kursy NBP**: bieżąca tabela pobierana z adresu `last/1`, ponawianie zapytań, tabela B opcjonalna. Ostatnie udane kursy są
   w `data/fx.json` (cache Actions) i służą jako zapas przy przerwie w API.
 
+## 13k. Narzędzia: odszkodowanie, bagaż, pakowanie, pociąg czy samolot, mapa podróżnika, rekordy (23.11.2026)
+
+Nowa pozycja w menu „Narzędzia” (`?narzedzia`, `ToolsPage.tsx`; wspólne elementy w `ToolUi.tsx`). Routing podstron
+w `web/src/main.tsx` (tablica `PAGES`).
+
+- **Odszkodowanie za lot** (`?odszkodowanie`, `?odszkodowanie=KTW-AGP`; `ClaimPage.tsx`, logika `shared/eu261.ts`):
+  rozporządzenie 261/2004 z orzecznictwem TSUE. Przedziały 250/400/600 € (lot w UE ponad 1500 km zawsze 400 €).
+  Opóźnienie liczy się od 3 h w miejscu docelowym; ponad 3500 km poza UE przy 3–4 h kwota spada o połowę. Odwołanie:
+  14+ dni przed wylotem nic się nie należy, 7–13 i poniżej 7 dni według warunków lotu zastępczego (art. 5), obniżka 50%
+  według art. 7 ust. 2. Przy odmowie wejścia przyczyna nie ma znaczenia. Zasięg: odlot z UE/EOG/CH, przylot do UE
+  przewoźnikiem z listy `EU_CARRIERS`, odlot z Wielkiej Brytanii według UK261 (220/350/520 £). Kwota w złotych z kursu
+  NBP (`meta.fx.de` / `meta.fx.gb`). Wniosek PL/EN do skopiowania (`claimLetter`); dane zostają w przeglądarce.
+- **Czy mój bagaż się zmieści?** (`?bagaz`; `BagsPage.tsx`, dane `shared/cabin-bags.ts`, stan XI 2026): 15 linii, mały
+  bagaż pod fotel i walizka kabinowa. Porównanie po posortowaniu wymiarów (torbę można obrócić) i z wagą. Ostatnia torba
+  w `localStorage` `lh-bag`. Dopłaty z `bagPrice` (`shared/trip.ts`).
+- **Co spakować?** (`?pakowanie=AGP&m=8&n=5&bag=cabin&dzieci=1`; `PackingPage.tsx`, reguły `shared/packing.ts`): lista
+  z klimatu (`CLIMATE`), morza (`SEA`) i `COUNTRY_INFO` (dokument, EKUZ, roaming, gniazdka). Odhaczone rzeczy w
+  `localStorage` `lh-pack`, osobno dla każdego zestawu parametrów (najwyżej 20 list). Link z
+  parametrami jest w szczegółach okazji.
+- **Lecieć czy jechać?** (`?pociag`; `TrainPage.tsx`, `shared/train-vs-flight.ts`): od centrum do centrum. Samolot to
+  dojazd na lotnisko (`HOME_TO_AIRPORT`), 90 min na lotnisku, lot z odległości, 15 min na wyjście i najtańszy dojazd
+  komunikacją (`cheapestTransit`). Pociąg z `shared/trains.ts`. Koszt tam i z powrotem: najtańszy wyjazd 2–7 nocy
+  (`fetchCheapest`) plus dojazdy. Pokazujemy tylko kierunki z lotami z wybranego miasta. Wiedeń, Praga i Budapeszt są
+  w danych dalszymi lotniskami wylotu (bez `from`), więc sprawdzamy, czy jest lot.
+- **Mapa podróżnika** (`?mapa`, `?mapa&kraje=es,it`; `TravelMapPage.tsx`, `web/src/lib/visited.ts`): kontury z
+  `basemap.json` (kody liczbowe ISO → dwuliterowe w `ISO_NUM`), kliknięcie zaznacza kraj (`localStorage` `lh-visited`).
+  Pokazujemy statystyki (Europa: 45 krajów bez Polski), najtańszy wyjazd do każdego kraju, w którym użytkownik jeszcze nie
+  był, link z listą krajów i obrazek PNG 1080×1080 (Path2D z tych samych konturów).
+- **Rekordy cen** (`?rekordy`; `RecordsPage.tsx`, `shared/records.ts`): z `data/history.json`. Rekord to cena co najmniej
+  5% niższa niż wcześniejsze minimum, przy co najmniej 5 dniach obserwacji, w ostatnich 7 dniach. Do tego spadki w tydzień
+  (od 10%) i najniższe ceny w historii.
+- **Strony statyczne** (`server/src/seo-tools.ts`, wołane z `writeSeoPages`, wszystkie w sitemap):
+  - `odszkodowanie.html` (FAQ w JSON-LD) i `odszkodowanie/<kod>.html` dla każdego kierunku bezpośredniego: odległość,
+    kwota, przewoźnicy na trasie, czy powrót podlega przepisom;
+  - `bagaz-podreczny.html` (FAQ w JSON-LD);
+  - `pociag-czy-samolot.html`;
+  - `rekordy.html` i `rss-rekordy.xml`: pozycja = trasa + cena + dzień.
+  W nawigacji stron statycznych jest link „Narzędzia”.
+
 ## 14. Ograniczenia i rozwiązywanie problemów
 
 - Ceny są za osobę, w jedną stronę, bez bagażu rejestrowanego. Przed zakupem trzeba je sprawdzić u przewoźnika.

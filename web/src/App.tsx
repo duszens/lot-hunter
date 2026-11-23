@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarRange, Compass, Dices, Landmark, Map as MapIcon, PlaneLanding, RefreshCw, Route, Rss, Sun, Table2, TrendingDown, Waypoints, X } from 'lucide-react';
+import { CalendarRange, Compass, Dices, Landmark, Map as MapIcon, PlaneLanding, RefreshCw, Route, Rss, Sun, Table2, TrendingDown, Waypoints, Wrench, X } from 'lucide-react';
 import {
   SORT_KEYS,
   STATIC,
@@ -764,6 +764,12 @@ export default function App() {
               <a href="?urlop" className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-cyan hover:underline">
                 <CalendarRange size={15} aria-hidden="true" />
                 Planer urlopu: jak ułożyć dni urlopu przy świętach, żeby mieć najwięcej wolnego
+              </a>
+            </p>
+            <p>
+              <a href="?narzedzia" className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-cyan hover:underline">
+                <Wrench size={15} aria-hidden="true" />
+                Narzędzia: odszkodowanie za lot, bagaż podręczny, co spakować, pociąg czy samolot, mapa podróżnika, rekordy cen
               </a>
             </p>
             <p>

@@ -3,7 +3,7 @@
  * dokumenty i praktyczne informacje, emisja CO₂, co warto zobaczyć, eksport do kalendarza i przejście do planera.
  */
 import { useEffect, useState } from 'react';
-import { CalendarPlus, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, IdCard, Landmark, Leaf, PartyPopper, Route, Sun, Ticket, TrainFront } from 'lucide-react';
+import { CalendarPlus, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, BaggageClaim, IdCard, Landmark, Leaf, PartyPopper, Route, Scale, Shirt, Sun, Ticket, TrainFront } from 'lucide-react';
 import { fetchMeta, type Deal } from '../lib/api';
 import { dayShort } from '../lib/format';
 import { fetchDestHolidays, fetchForecast, forecastAvailable, weatherLabel, type DestHoliday, type ForecastDay } from '../lib/live';
@@ -162,7 +162,10 @@ export function DealExtras({ deal: d }: { deal: Deal }) {
                       </a>
                     </span>
                   ))}
-                {train.note && <span className="text-muted"> ({train.note})</span>}. Orientacyjnie, w jedną stronę.
+                {train.note && <span className="text-muted"> ({train.note})</span>}. Orientacyjnie, w jedną stronę.{' '}
+                <a href="?pociag" className="font-semibold text-cyan hover:underline">
+                  Porównaj od centrum do centrum
+                </a>
               </span>
             </p>
           )}
@@ -185,6 +188,18 @@ export function DealExtras({ deal: d }: { deal: Deal }) {
           </a>
         )}
       </div>
+
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-[14px] font-semibold">
+        <a href={`?pakowanie=${d.destination.code}&m=${Number(start.slice(5, 7))}&n=${d.nights ?? 1}&bag=${prefs.bag === 'checked' ? 'checked' : prefs.bag === 'cabin' ? 'cabin' : 'none'}`} className="inline-flex items-center gap-1.5 text-cyan hover:underline">
+          <Shirt size={15} aria-hidden="true" /> Co spakować?
+        </a>
+        <a href="?bagaz" className="inline-flex items-center gap-1.5 text-cyan hover:underline">
+          <BaggageClaim size={15} aria-hidden="true" /> Czy torba się zmieści?
+        </a>
+        <a href={`?odszkodowanie=${d.origin.code}-${d.destination.code}`} className="inline-flex items-center gap-1.5 text-cyan hover:underline">
+          <Scale size={15} aria-hidden="true" /> Lot opóźniony? Odszkodowanie
+        </a>
+      </p>
 
       <div className="flex flex-wrap items-center gap-2">
         {d.inbound && (

@@ -7,6 +7,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { writeCollectionPages } from './seo-extra.ts';
+import { writeToolPages } from './seo-tools.ts';
 import { practicalLines } from '../../shared/country-tips.ts';
 import { todayPL } from '../../shared/dates.ts';
 import { resolve } from 'node:path';
@@ -82,7 +83,7 @@ function page(opts: {
   const en = opts.lang === 'en';
   const nav = en
     ? `<a class="brand" href="${up}">Lot Hunter</a><a href="${up}en/flights.html">Cheap flights from Krakow &amp; Katowice</a><a href="${up}">Deals (Polish)</a>`
-    : `<a class="brand" href="${up}">Lot Hunter</a><a href="${up}">Okazje lotnicze</a><a href="${up}?planer">Planer podróży</a><a href="${up}?wycieczki">Wycieczki</a><a href="${up}tanie-loty.html">Tanie loty</a><a href="${up}raport.html">Raport cen</a><a href="${up}zobacz.html">Co zobaczyć</a><a href="${up}loty.html">Kierunki</a><a href="${up}lotniska.html">Z lotniska do miasta</a>`;
+    : `<a class="brand" href="${up}">Lot Hunter</a><a href="${up}">Okazje lotnicze</a><a href="${up}?planer">Planer podróży</a><a href="${up}?wycieczki">Wycieczki</a><a href="${up}tanie-loty.html">Tanie loty</a><a href="${up}raport.html">Raport cen</a><a href="${up}zobacz.html">Co zobaczyć</a><a href="${up}loty.html">Kierunki</a><a href="${up}lotniska.html">Z lotniska do miasta</a><a href="${up}?narzedzia">Narzędzia</a>`;
   return `<!doctype html>
 <html lang="${en ? 'en' : 'pl'}">
 <head>
@@ -259,6 +260,7 @@ Taksówka bez stałej stawki to szacunek z odległości i poziomu cen w kraju. K
   urls.push(...writeGuidePages(outRoot, site, [...seen.values()], data, homeOrigins));
   urls.push(...writeRoutePages(outRoot, site, [...seen.values()], data, homeOrigins, meta));
   urls.push(...writeCollectionPages(outRoot, data, meta, site, homeOrigins, todayPL()));
+  urls.push(...writeToolPages(outRoot, data, meta, site, homeOrigins, todayPL()));
 
   const today = new Date().toISOString().slice(0, 10);
   writeFileSync(

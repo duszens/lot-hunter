@@ -1,9 +1,9 @@
 /**
  * Nagłówek podstron: logo i nawigacja między częściami serwisu. Na telefonie same ikony z podpisem dla czytników.
  */
-import { CalendarRange, Landmark, PlaneLanding, Route, TicketsPlane, Waypoints } from 'lucide-react';
+import { CalendarRange, Landmark, PlaneLanding, Route, TicketsPlane, Waypoints, Wrench } from 'lucide-react';
 
-export type Section = 'deals' | 'planner' | 'leave' | 'trips' | 'sights' | 'airports' | 'quiz';
+export type Section = 'deals' | 'planner' | 'leave' | 'trips' | 'sights' | 'airports' | 'quiz' | 'tools';
 
 export const NAV: { id: Section; href: string; label: string; Icon: typeof Route }[] = [
   { id: 'deals', href: import.meta.env.BASE_URL, label: 'Okazje', Icon: TicketsPlane },
@@ -12,6 +12,7 @@ export const NAV: { id: Section; href: string; label: string; Icon: typeof Route
   { id: 'trips', href: '?wycieczki', label: 'Wycieczki', Icon: Waypoints },
   { id: 'sights', href: '?zobacz', label: 'Co zobaczyć', Icon: Landmark },
   { id: 'airports', href: '?lotniska', label: 'Z lotniska do miasta', Icon: PlaneLanding },
+  { id: 'tools', href: '?narzedzia', label: 'Narzędzia', Icon: Wrench },
 ];
 
 export function NavLinks({ current, compact = false }: { current: Section; compact?: boolean }) {
