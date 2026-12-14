@@ -1,6 +1,12 @@
-# Co 2 godziny: skan lotów → budowa statycznej strony → wysyłka na FTP (seohost).
-# Co 6 godzin (00, 06, 12, 18 UTC) także ceny hoteli i odcinki przesiadek — trwa ok. 4 min dłużej.
-# Zużycie: ok. 1200 min/mies. z 2000 darmowych dla repozytorium prywatnego.
+# Skan lotów → budowa statycznej strony → wysyłka na FTP (seohost).
+# Rytm: dane odświeżane co ok. 6 h, pełny skan (hotele i przesiadki) co ok. 12 h, a w pozostałych
+# skanach same loty. O tym, czy skanować i w jakim trybie, decyduje sam workflow według wieku
+# danych (znacznik w cache Actions), więc częstsze wywołania (cron-job.org, harmonogram GitHuba)
+# nie zużywają minut: nadmiarowe kończą się po kilku sekundach (liczone jako 1 min).
+# Zużycie: ok. 2 pełne skany (~11 min) + 2 skany samych lotów (~6 min) na dobę ≈ 1050 min/mies.
+# z 2000 darmowych dla repozytorium prywatnego (+1 min za każde pominięte wywołanie).
+#
+# Ręcznie (Actions → Run workflow): zaznacz „wymus”, żeby skanować od razu bez względu na wiek danych.
 #
 # Wymagane sekrety repozytorium (Settings → Secrets and variables → Actions):
 #   FTP_SERVER    host FTP, np. s123.seohost.pl
@@ -18,16 +24,19 @@ env:
 
 on:
   schedule:
-    - cron: '17 */6 * * *' # pełny skan z hotelami: 00:17, 06:17, 12:17, 18:17 UTC
-    - cron: '17 2,4,8,10,14,16,20,22 * * *' # same loty, pomiędzy
+    - cron: '17 */6 * * *' # 00:17, 06:17, 12:17, 18:17 UTC; tryb wybiera krok „Czy skan jest potrzebny?”
   # Wywołanie z zewnątrz (cron-job.org → API GitHuba), bo harmonogram GitHuba bywa pomijany lub opóźniany o 1–2 h.
-  # pelny=false: same loty (szybko); pelny=true: także hotele i odcinki przesiadek.
+  # Bez wymus tryb też wybiera się sam (wartość pelny jest wtedy pomijana).
   workflow_dispatch:
     inputs:
       pelny:
-        description: 'Pełny skan (hotele i przesiadki)'
+        description: 'Pełny skan (hotele i przesiadki) — tylko razem z „wymus”'
         type: boolean
         default: true
+      wymus:
+        description: 'Skanuj od razu, bez sprawdzania wieku danych'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths-ignore: ['**.md', 'docs/**']
@@ -41,22 +50,37 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      # Harmonogram GitHuba to zapas na wypadek awarii cron-job.org: jeśli dane na stronie są świeże,
-      # kończymy po kilku sekundach (prawie bez zużycia minut).
+      # Znacznik czasu ostatniego udanego skanu (mały plik w cache Actions) — nie zależy od tego,
+      # czy strona jest osiągalna z GitHuba.
+      - name: Przywróć znacznik ostatniego skanu
+        uses: actions/cache/restore@v4
+        with:
+          path: .scan-stamp.json
+          key: lot-hunter-stamp-${{ github.run_id }}
+          restore-keys: lot-hunter-stamp-
+
+      # Pełny skan, gdy poprzedni pełny ma ponad 11,5 h; same loty, gdy dane mają ponad 5,5 h; inaczej koniec.
+      # Push zawsze skanuje w pełni, ręczne wywołanie z „wymus” — w trybie z pola „pelny”.
       - name: Czy skan jest potrzebny?
         id: need
+        env:
+          EVENT: ${{ github.event_name }}
+          WYMUS: ${{ github.event.inputs.wymus }}
+          PELNY: ${{ github.event.inputs.pelny }}
         run: |
-          if [ "${{ github.event_name }}" != "schedule" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          full=${{ github.event.schedule == '17 */6 * * *' && '1' || '0' }}
-          curl -fsS --compressed -A "Mozilla/5.0 (lot-hunter freshness check)" "$SITE_URL/data/lot-hunter.json?v=$GITHUB_RUN_ID" -o live.json || { echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; }
           node -e '
-            const d = require("./live.json"); const now = Date.now();
-            const age = (t) => (t ? (now - Date.parse(t)) / 60e3 : Infinity);
-            const fresh = age(d.generatedAt) < 100 && (process.argv[1] !== "1" || age(d.meta.fullScanAt) < 300);
-            console.log(`dane sprzed ${Math.round(age(d.generatedAt))} min, pełny skan sprzed ${Math.round(age(d.meta.fullScanAt))} min`);
-            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `run=${fresh ? "false" : "true"}\n`);
-            if (fresh) console.log("Dane świeże (cron-job.org działa) — pomijam to uruchomienie.");
-          ' "$full"
+            const fs = require("fs"); const out = (k, v) => fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`);
+            const { EVENT, WYMUS, PELNY } = process.env;
+            if (EVENT === "push") { out("run", "true"); out("full", "1"); console.log("Push — pełny skan."); process.exit(0); }
+            if (WYMUS === "true") { const f = PELNY !== "false"; out("run", "true"); out("full", f ? "1" : "0"); console.log(`Wymuszony skan (${f ? "pełny" : "same loty"}).`); process.exit(0); }
+            let s = {}; try { s = JSON.parse(fs.readFileSync(".scan-stamp.json", "utf8")); } catch { console.log("Brak znacznika — pełny skan."); }
+            const now = Date.now(); const age = (t) => (t ? (now - Date.parse(t)) / 60e3 : Infinity);
+            const a = age(s.generatedAt), af = age(s.fullScanAt);
+            console.log(`dane sprzed ${Math.round(a)} min, pełny skan sprzed ${Math.round(af)} min`);
+            if (af > 690) { out("run", "true"); out("full", "1"); console.log("Pełny skan."); }
+            else if (a > 330) { out("run", "true"); out("full", "0"); console.log("Skan samych lotów."); }
+            else { out("run", "false"); console.log("Dane świeże — pomijam to uruchomienie."); }
+          '
 
       - uses: actions/checkout@v4
         if: steps.need.outputs.run == 'true'
@@ -94,10 +118,10 @@ jobs:
         run: npm run export -- --scan
         env:
           TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
-          # "same loty" (harmonogram co 2 h albo wywołanie z pelny=false) pomija hotele; push i pełne wywołanie — pełny skan
-          SKIP_HOTELS: ${{ (github.event.schedule == '17 2,4,8,10,14,16,20,22 * * *' || github.event.inputs.pelny == 'false') && '1' || '0' }}
+          # tryb ustalony w kroku „Czy skan jest potrzebny?”: same loty pomijają hotele
+          SKIP_HOTELS: ${{ steps.need.outputs.full == '0' && '1' || '0' }}
           # odcinki z lotnisk przesiadkowych (Alicante, Charleroi, Bergamo) też tylko w pełnym skanie, ok. 20 s
-          SKIP_HUBS: ${{ (github.event.schedule == '17 2,4,8,10,14,16,20,22 * * *' || github.event.inputs.pelny == 'false') && '1' || '0' }}
+          SKIP_HUBS: ${{ steps.need.outputs.full == '0' && '1' || '0' }}
 
       - name: Zapisz bazę cen
         if: steps.need.outputs.run == 'true'
@@ -142,6 +166,26 @@ jobs:
           put web/dist/index.html -o index.html
           bye
           EOF
+
+      # znacznik zapisujemy dopiero po udanej wysyłce — nieudany skan zostanie powtórzony przy następnym wywołaniu
+      - name: Zapisz znacznik skanu
+        if: steps.need.outputs.run == 'true'
+        env:
+          FULL: ${{ steps.need.outputs.full }}
+        run: |
+          node -e '
+            const fs = require("fs"); const d = require("./web/dist/data/lot-hunter.json");
+            let prev = {}; try { prev = JSON.parse(fs.readFileSync(".scan-stamp.json", "utf8")); } catch {}
+            const s = { generatedAt: d.generatedAt, fullScanAt: process.env.FULL === "1" ? d.generatedAt : (prev.fullScanAt ?? null) };
+            fs.writeFileSync(".scan-stamp.json", JSON.stringify(s)); console.log(s);
+          '
+
+      - name: Zapisz znacznik w cache
+        if: steps.need.outputs.run == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .scan-stamp.json
+          key: lot-hunter-stamp-${{ github.run_id }}
 
       - name: Sprawdź stronę na żywo
         if: steps.need.outputs.run == 'true'
